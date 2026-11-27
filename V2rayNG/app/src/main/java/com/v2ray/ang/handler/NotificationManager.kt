@@ -17,6 +17,7 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.extension.delay
 import com.v2ray.ang.extension.toSpeedString
 import com.v2ray.ang.helper.NotificationHelper
+import com.v2ray.ang.receiver.WidgetProvider
 import com.v2ray.ang.ui.main.MainActivity
 import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.CoroutineScope
@@ -31,6 +32,14 @@ object NotificationManager {
     private const val NOTIFICATION_PENDING_INTENT_CONTENT = 0
     private const val NOTIFICATION_PENDING_INTENT_STOP_V2RAY = 1
     private const val NOTIFICATION_PENDING_INTENT_RESTART_V2RAY = 2
+    private const val NOTIFICATION_PENDING_INTENT_PREVIOUS = 3
+    private const val NOTIFICATION_PENDING_INTENT_NEXT = 4
+    private const val NOTIFICATION_PENDING_INTENT_CONNECT = 5
+    private const val IDLE_NOTIFICATION_ID = 2
+
+    /** Notification buttons that switch to the previous / next config. Handled by [WidgetProvider]. */
+    const val ACTION_SWITCH_NEXT = "${AppConfig.ANG_PACKAGE}.action.switch.next"
+    const val ACTION_SWITCH_PREVIOUS = "${AppConfig.ANG_PACKAGE}.action.switch.previous"
     private const val NOTIFICATION_ICON_THRESHOLD = 3000
     private const val QUERY_INTERVAL_MS = 3000L
 
@@ -82,6 +91,9 @@ object NotificationManager {
         restartV2RayIntent.putExtra("key", AppConfig.MSG_STATE_RESTART)
         val restartV2RayPendingIntent = PendingIntent.getBroadcast(service, NOTIFICATION_PENDING_INTENT_RESTART_V2RAY, restartV2RayIntent, flags)
 
+        val previousPendingIntent = switchPendingIntent(service, ACTION_SWITCH_PREVIOUS, NOTIFICATION_PENDING_INTENT_PREVIOUS)
+        val nextPendingIntent = switchPendingIntent(service, ACTION_SWITCH_NEXT, NOTIFICATION_PENDING_INTENT_NEXT)
+
         val channelId =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 createNotificationChannel()
@@ -100,18 +112,25 @@ object NotificationManager {
             .setOnlyAlertOnce(true)
             .setContentIntent(contentPendingIntent)
             .addAction(
+                R.drawable.ic_arrow_back_24dp,
+                "Previous",
+                previousPendingIntent
+            )
+            .addAction(
                 R.drawable.ic_delete_24dp,
                 service.getString(R.string.notification_action_stop_v2ray),
                 stopV2RayPendingIntent
             )
             .addAction(
-                R.drawable.ic_restore_24dp,
-                service.getString(R.string.title_service_restart),
-                restartV2RayPendingIntent
+                R.drawable.ic_arrow_forward_24dp,
+                "Next",
+                nextPendingIntent
             )
 
         //mBuilder?.setDefaults(NotificationCompat.FLAG_ONLY_ALERT_ONCE)
 
+        // The "disconnected" notification is replaced by this one.
+        (service.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(IDLE_NOTIFICATION_ID)
         service.startForeground(NOTIFICATION_ID, mBuilder?.build())
     }
 
@@ -132,6 +151,7 @@ object NotificationManager {
     fun cancelNotification() {
         val service = getService() ?: return
         service.stopForeground(Service.STOP_FOREGROUND_REMOVE)
+        showIdleNotification(service)
 
         mBuilder = null
         speedNotificationJob?.cancel()
@@ -148,6 +168,77 @@ object NotificationManager {
             speedNotificationJob = null
             updateNotification("", 0, 0)
         }
+    }
+
+    private fun switchPendingIntent(context: Context, action: String, requestCode: Int): PendingIntent {
+        val intent = Intent(context, WidgetProvider::class.java)
+        intent.action = action
+        return PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+    }
+
+    /**
+     * Shows (or refreshes) the notification that stays after disconnecting: the selected config's
+     * name with Previous / Connect / Next buttons. It can be swiped away, and it is replaced by the
+     * normal notification as soon as the VPN connects.
+     */
+    fun showIdleNotification(context: Context) {
+        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        val contentPendingIntent = PendingIntent.getActivity(
+            context, NOTIFICATION_PENDING_INTENT_CONTENT, Intent(context, MainActivity::class.java), flags
+        )
+
+        val connectIntent = Intent(context, WidgetProvider::class.java)
+        // The widget receiver starts the service when it is stopped, so the button reuses it.
+        connectIntent.action = AppConfig.BROADCAST_ACTION_WIDGET_CLICK
+        val connectPendingIntent = PendingIntent.getBroadcast(
+            context, NOTIFICATION_PENDING_INTENT_CONNECT, connectIntent, flags
+        )
+
+        val selectedName = MmkvManager.getSelectServer()
+            ?.let { MmkvManager.decodeServerConfig(it)?.remarks }
+
+        val channelId = AppConfig.RAY_NG_CHANNEL_ID
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationHelper.ensureNotificationChannel(
+                context = context,
+                channelId = channelId,
+                channelNameRes = R.string.notification_channel_service,
+                importance = NotificationManager.IMPORTANCE_LOW,
+            ) {
+                lightColor = Color.DKGRAY
+                lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+            }
+        }
+
+        val notification = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_stat_name)
+            .setContentTitle(selectedName ?: context.getString(R.string.app_name))
+            .setContentText("Disconnected")
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setOngoing(false)
+            .setShowWhen(false)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(contentPendingIntent)
+            .addAction(
+                R.drawable.ic_arrow_back_24dp,
+                "Previous",
+                switchPendingIntent(context, ACTION_SWITCH_PREVIOUS, NOTIFICATION_PENDING_INTENT_PREVIOUS)
+            )
+            .addAction(R.drawable.ic_play_24dp, "Connect", connectPendingIntent)
+            .addAction(
+                R.drawable.ic_arrow_forward_24dp,
+                "Next",
+                switchPendingIntent(context, ACTION_SWITCH_NEXT, NOTIFICATION_PENDING_INTENT_NEXT)
+            )
+            .build()
+
+        (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+            .notify(IDLE_NOTIFICATION_ID, notification)
     }
 
     /**

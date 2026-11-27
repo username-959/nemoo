@@ -11,6 +11,9 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.core.CoreServiceManager
 import com.v2ray.ang.core.LauncherManager
+import com.v2ray.ang.extension.toast
+import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.NotificationManager
 
 class WidgetProvider : AppWidgetProvider() {
     /**
@@ -73,6 +76,10 @@ class WidgetProvider : AppWidgetProvider() {
             } else {
                 LauncherManager.startServiceFromToggle(context)
             }
+        } else if (NotificationManager.ACTION_SWITCH_NEXT == intent.action) {
+            switchServer(context, 1)
+        } else if (NotificationManager.ACTION_SWITCH_PREVIOUS == intent.action) {
+            switchServer(context, -1)
         } else if (AppConfig.BROADCAST_ACTION_ACTIVITY == intent.action) {
             AppWidgetManager.getInstance(context)?.let { manager ->
                 when (intent.getIntExtra("key", 0)) {
@@ -91,6 +98,33 @@ class WidgetProvider : AppWidgetProvider() {
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * Selects the next or previous config (wrapping around) for the notification buttons.
+     * While connected the VPN restarts on the new config; otherwise only the selection changes.
+     *
+     * @param step 1 for the next config, -1 for the previous one.
+     */
+    private fun switchServer(context: Context, step: Int) {
+        val servers = MmkvManager.decodeAllServerList()
+        if (servers.size < 2) {
+            context.toast("Add at least two configs to switch")
+            return
+        }
+        val current = servers.indexOf(MmkvManager.getSelectServer())
+        val target = if (current < 0) {
+            if (step > 0) 0 else servers.lastIndex
+        } else {
+            Math.floorMod(current + step, servers.size)
+        }
+        MmkvManager.setSelectServer(servers[target])
+
+        if (CoreServiceManager.isRunning()) {
+            LauncherManager.restartService(context)
+        } else {
+            NotificationManager.showIdleNotification(context)
         }
     }
 }
