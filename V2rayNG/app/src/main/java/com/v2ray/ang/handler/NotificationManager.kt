@@ -20,6 +20,7 @@ import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.helper.NotificationHelper
 import com.v2ray.ang.receiver.WidgetProvider
 import com.v2ray.ang.ui.main.MSG_SPEED_UPDATE
+import com.v2ray.ang.ui.main.PREF_CONNECTED_SINCE
 import com.v2ray.ang.ui.main.MainActivity
 import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.CoroutineScope
@@ -78,6 +79,11 @@ object NotificationManager {
      */
     fun showNotification(currentConfig: ProfileItem?) {
         val service = getService() ?: return
+
+        // Remember when this connection started, so the main screen can show a running timer.
+        if (mBuilder == null) {
+            MmkvManager.encodeSettings(PREF_CONNECTED_SINCE, System.currentTimeMillis().toString())
+        }
 
         // Reset last query time to avoid querying stats too soon after showing the notification
         lastQueryTime = System.currentTimeMillis()

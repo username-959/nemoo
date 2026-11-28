@@ -1,7 +1,9 @@
 package com.v2ray.ang.ui.main
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -54,6 +56,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,14 +64,21 @@ import com.v2ray.ang.R
 import com.v2ray.ang.ui.compose.GlassCard
 
 /**
- * Home tab: app name on top, a big glowing power button, the connection status, a live speed
- * card with a moving wave, and a "Select Server" card at the bottom.
+ * Home tab: app name on top, an optional "config found in clipboard" card, a big glowing power
+ * button, the connection status with a running timer, a live speed card with a moving wave, and
+ * a server card at the bottom that shows the selected config.
  * Tapping the status text while connected tests the current server.
  */
 @Composable
 fun MainHome(
     isRunning: Boolean,
+    connecting: Boolean,
     statusText: String,
+    serverName: String?,
+    connectedSince: Long,
+    clipboardOffer: ClipboardOffer?,
+    onClipboardAdd: () -> Unit,
+    onClipboardDismiss: () -> Unit,
     onMenuClick: () -> Unit,
     onTogglePower: () -> Unit,
     onTestConnection: () -> Unit,
@@ -103,35 +113,74 @@ fun MainHome(
             Spacer(modifier = Modifier.size(48.dp))
         }
 
+        AnimatedVisibility(visible = clipboardOffer != null) {
+            if (clipboardOffer != null) {
+                ClipboardCard(
+                    count = clipboardOffer.count,
+                    onAdd = onClipboardAdd,
+                    onDismiss = onClipboardDismiss,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 6.dp)
+                )
+            }
+        }
+
         Spacer(modifier = Modifier.weight(1f))
 
         PowerButton(
             isRunning = isRunning,
+            connecting = connecting,
             onClick = onTogglePower,
             outerSize = if (compact) 200.dp else 230.dp
         )
 
-        Spacer(modifier = Modifier.height(if (compact) 16.dp else 28.dp))
+        Spacer(modifier = Modifier.height(if (compact) 14.dp else 24.dp))
 
+        // 0 = disconnected, 1 = connecting, 2 = connected
+        val stateCode = when {
+            connecting -> 1
+            isRunning -> 2
+            else -> 0
+        }
         Crossfade(
-            targetState = isRunning,
+            targetState = stateCode,
             animationSpec = tween(500),
             label = "statusTitle"
-        ) { running ->
+        ) { code ->
             Text(
-                text = if (running) "Connected" else "Disconnected",
+                text = when (code) {
+                    1 -> "Connecting..."
+                    2 -> "Connected"
+                    else -> "Disconnected"
+                },
                 style = MaterialTheme.typography.headlineSmall
             )
         }
-        Spacer(modifier = Modifier.height(6.dp))
+
+        AnimatedVisibility(visible = isRunning && !connecting) {
+            ConnectionTimer(
+                connectedSince = connectedSince,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = if (isRunning) statusText else "Tap to connect",
+            text = when {
+                connecting -> "Please wait"
+                isRunning -> statusText
+                else -> "Tap to connect"
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .padding(horizontal = 32.dp)
-                .then(if (isRunning) Modifier.clickable(onClick = onTestConnection) else Modifier)
+                .then(
+                    if (isRunning && !connecting) Modifier.clickable(onClick = onTestConnection)
+                    else Modifier
+                )
         )
 
         Spacer(modifier = Modifier.weight(1f))
@@ -150,22 +199,33 @@ fun MainHome(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 12.dp),
+                .padding(bottom = 12.dp)
+                .animateContentSize(),
             onClick = onSelectServer
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 GlobeIcon(color = MaterialTheme.colorScheme.onSurface)
                 Spacer(modifier = Modifier.width(14.dp))
-                Text(
-                    text = "Select Server",
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyLarge
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = serverName?.takeIf { it.isNotBlank() } ?: "Select Server",
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!serverName.isNullOrBlank()) {
+                        Text(
+                            text = "Tap to change server",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 Text(
                     text = "\u203A",
                     fontSize = 24.sp,
@@ -177,26 +237,32 @@ fun MainHome(
 }
 
 /**
- * Big round power button. While connected the ring lights up, the glow pulses and two rings
- * spread outward like a signal. The button also shrinks slightly while pressed and gives a
- * short vibration on tap.
+ * Big round power button. While connecting a bright arc spins around the ring; while connected
+ * the ring lights up, the glow pulses and two rings spread outward like a signal. The button
+ * shrinks slightly while pressed and gives a short vibration on tap.
  */
 @Composable
 fun PowerButton(
     isRunning: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    connecting: Boolean = false,
     outerSize: Dp = 230.dp
 ) {
     val accent = MaterialTheme.colorScheme.secondary
     val idle = MaterialTheme.colorScheme.outline
+    val lit = isRunning || connecting
     val ringColor by animateColorAsState(
-        targetValue = if (isRunning) accent else idle,
+        targetValue = if (lit) accent else idle,
         animationSpec = tween(500),
         label = "powerRing"
     )
     val glowAlpha by animateFloatAsState(
-        targetValue = if (isRunning) 0.55f else 0.16f,
+        targetValue = when {
+            isRunning -> 0.55f
+            connecting -> 0.38f
+            else -> 0.16f
+        },
         animationSpec = tween(600),
         label = "powerGlow"
     )
@@ -225,6 +291,12 @@ fun PowerButton(
         ),
         label = "rippleB"
     )
+    val spin = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing)),
+        label = "spin"
+    )
 
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -247,7 +319,7 @@ fun PowerButton(
             modifier = Modifier
                 .matchParentSize()
                 .graphicsLayer {
-                    val s = if (isRunning) pulseScale else 1f
+                    val s = if (lit) pulseScale else 1f
                     scaleX = s
                     scaleY = s
                 }
@@ -273,6 +345,20 @@ fun PowerButton(
                         style = Stroke(width = 2.dp.toPx())
                     )
                 }
+            }
+        }
+
+        // Spinning arc while the connection is being made
+        if (connecting) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val radius = innerSize.toPx() / 2f + 10.dp.toPx()
+                val topLeft = Offset(center.x - radius, center.y - radius)
+                val arcSize = Size(radius * 2f, radius * 2f)
+                val stroke = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+                val start = spin.value
+                drawArc(accent.copy(alpha = 0.22f), start - 45f, 45f, false, topLeft, arcSize, style = stroke)
+                drawArc(accent.copy(alpha = 0.55f), start, 45f, false, topLeft, arcSize, style = stroke)
+                drawArc(accent, start + 45f, 70f, false, topLeft, arcSize, style = stroke)
             }
         }
 
@@ -305,7 +391,12 @@ fun PowerButton(
         ) {
             PowerGlyph(
                 color = ringColor,
-                modifier = Modifier.size(innerSize * 0.376f)
+                modifier = Modifier
+                    .size(innerSize * 0.376f)
+                    .graphicsLayer {
+                        // The symbol breathes while connecting
+                        alpha = if (connecting) 0.55f + 0.45f * ((pulseScale - 1f) / 0.07f) else 1f
+                    }
             )
         }
     }

@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.ProfileItem
+import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.ui.compose.LocalDarkTheme
 import com.v2ray.ang.ui.compose.QRCodeDialog
 import kotlinx.coroutines.delay
@@ -107,6 +108,39 @@ fun MainScreen(
     LaunchedEffect(isRunning) {
         if (!isRunning) TrafficMonitor.reset()
     }
+
+    // "Connecting..." state: from the tap on the power button until the VPN is up (or 12 seconds).
+    var connecting by remember { mutableStateOf(false) }
+    LaunchedEffect(isRunning) {
+        if (isRunning) connecting = false
+    }
+    LaunchedEffect(connecting) {
+        if (connecting) {
+            delay(12_000)
+            connecting = false
+        }
+    }
+
+    // Time the current connection started (written by the VPN service).
+    var connectedSince by remember { mutableStateOf(0L) }
+    LaunchedEffect(isRunning) {
+        if (isRunning) {
+            val observed = System.currentTimeMillis()
+            delay(400)
+            val stored = MmkvManager.decodeSettingsString(PREF_CONNECTED_SINCE, "0")?.toLongOrNull() ?: 0L
+            connectedSince = if (stored in 1L..System.currentTimeMillis()) stored else observed
+        } else {
+            connectedSince = 0L
+        }
+    }
+
+    // Name of the selected config, shown on the Home tab.
+    val selectedName = remember(selectedGuid, groups) {
+        selectedGuid?.let { MmkvManager.decodeServerConfig(it)?.remarks }
+    }
+
+    // Config links found in the clipboard when the app opens.
+    val clipboard = rememberClipboardOffer()
     // The animated background only shows on the Home tab; it fades in and out when switching tabs.
     val ambientAlpha by animateFloatAsState(
         targetValue = if (selectedTab == TAB_HOME) 1f else 0f,
@@ -303,9 +337,24 @@ fun MainScreen(
                 if (selectedTab == TAB_HOME) {
                     MainHome(
                         isRunning = isRunning,
+                        connecting = connecting,
                         statusText = displayText,
+                        serverName = selectedName,
+                        connectedSince = connectedSince,
+                        clipboardOffer = clipboard.offer,
+                        onClipboardAdd = {
+                            clipboard.offer?.let { onAction(MainAction.ImportBatchConfig(it.text)) }
+                            clipboard.consume()
+                        },
+                        onClipboardDismiss = { clipboard.consume() },
                         onMenuClick = { scope.launch { drawerState.open() } },
-                        onTogglePower = { onAction(MainAction.ToggleService) },
+                        onTogglePower = {
+                            // Ignore taps while a connection is already being made.
+                            if (!connecting) {
+                                if (!isRunning) connecting = true
+                                onAction(MainAction.ToggleService)
+                            }
+                        },
                         onTestConnection = { onAction(MainAction.TestCurrentServer) },
                         onSelectServer = { selectedTab = TAB_CONFIGS },
                         modifier = Modifier
