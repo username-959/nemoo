@@ -1,17 +1,23 @@
 package com.v2ray.ang.ui.main
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,20 +45,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.compose.GlassCard
 
 /**
- * Home tab: app name on top, a big glowing power button in the middle and a "Select Server"
- * card at the bottom. Tapping the status text while connected tests the current server.
+ * Home tab: app name on top, a big glowing power button, the connection status, a live speed
+ * card with a moving wave, and a "Select Server" card at the bottom.
+ * Tapping the status text while connected tests the current server.
  */
 @Composable
 fun MainHome(
@@ -63,6 +75,9 @@ fun MainHome(
     onSelectServer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // On short screens the power button and the speed card get a little smaller so everything fits.
+    val compact = LocalConfiguration.current.screenHeightDp < 760
+
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally
@@ -90,14 +105,24 @@ fun MainHome(
 
         Spacer(modifier = Modifier.weight(1f))
 
-        PowerButton(isRunning = isRunning, onClick = onTogglePower)
-
-        Spacer(modifier = Modifier.height(28.dp))
-
-        Text(
-            text = if (isRunning) "Connected" else "Disconnected",
-            style = MaterialTheme.typography.headlineSmall
+        PowerButton(
+            isRunning = isRunning,
+            onClick = onTogglePower,
+            outerSize = if (compact) 200.dp else 230.dp
         )
+
+        Spacer(modifier = Modifier.height(if (compact) 16.dp else 28.dp))
+
+        Crossfade(
+            targetState = isRunning,
+            animationSpec = tween(500),
+            label = "statusTitle"
+        ) { running ->
+            Text(
+                text = if (running) "Connected" else "Disconnected",
+                style = MaterialTheme.typography.headlineSmall
+            )
+        }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = if (isRunning) statusText else "Tap to connect",
@@ -110,6 +135,16 @@ fun MainHome(
         )
 
         Spacer(modifier = Modifier.weight(1f))
+
+        LiveTrafficCard(
+            isRunning = isRunning,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            height = if (compact) 124.dp else 150.dp
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
 
         GlassCard(
             modifier = Modifier
@@ -141,12 +176,17 @@ fun MainHome(
     }
 }
 
-/** Big round power button. The ring and glow light up while connected. */
+/**
+ * Big round power button. While connected the ring lights up, the glow pulses and two rings
+ * spread outward like a signal. The button also shrinks slightly while pressed and gives a
+ * short vibration on tap.
+ */
 @Composable
 fun PowerButton(
     isRunning: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    outerSize: Dp = 230.dp
 ) {
     val accent = MaterialTheme.colorScheme.secondary
     val idle = MaterialTheme.colorScheme.outline
@@ -160,20 +200,46 @@ fun PowerButton(
         animationSpec = tween(600),
         label = "powerGlow"
     )
-    val pulse = rememberInfiniteTransition(label = "powerPulse")
-    val pulseScale by pulse.animateFloat(
+    val transition = rememberInfiniteTransition(label = "power")
+    val pulseScale by transition.animateFloat(
         initialValue = 1f,
         targetValue = 1.07f,
         animationSpec = infiniteRepeatable(
             animation = tween(1600, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "powerPulseScale"
+        label = "powerPulse"
     )
+    val rippleA = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing)),
+        label = "rippleA"
+    )
+    val rippleB = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2600, easing = LinearEasing),
+            initialStartOffset = StartOffset(1300)
+        ),
+        label = "rippleB"
+    )
+
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.93f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 500f),
+        label = "powerPress"
+    )
+    val haptic = LocalHapticFeedback.current
     val description = stringResource(if (isRunning) R.string.acc_stop else R.string.acc_start)
 
+    val innerSize = outerSize * 0.74f
+
     Box(
-        modifier = modifier.size(230.dp),
+        modifier = modifier.size(outerSize),
         contentAlignment = Alignment.Center
     ) {
         // Soft glow behind the button
@@ -192,10 +258,32 @@ fun PowerButton(
                     shape = CircleShape
                 )
         )
+
+        // Rings spreading outward while connected
+        if (isRunning) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val inner = innerSize.toPx() / 2f
+                val outer = size.minDimension / 2f
+                listOf(rippleA.value, rippleB.value).forEach { t ->
+                    val radius = inner + (outer - inner) * t
+                    val alpha = (1f - t) * (1f - t) * 0.5f
+                    drawCircle(
+                        color = accent.copy(alpha = alpha),
+                        radius = radius,
+                        style = Stroke(width = 2.dp.toPx())
+                    )
+                }
+            }
+        }
+
         // The button itself
         Box(
             modifier = Modifier
-                .size(170.dp)
+                .size(innerSize)
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                }
                 .clip(CircleShape)
                 .background(
                     Brush.verticalGradient(
@@ -204,12 +292,20 @@ fun PowerButton(
                 )
                 .border(3.dp, ringColor, CircleShape)
                 .semantics { contentDescription = description }
-                .clickable(role = Role.Button, onClick = onClick),
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onClick()
+                    }
+                ),
             contentAlignment = Alignment.Center
         ) {
             PowerGlyph(
                 color = ringColor,
-                modifier = Modifier.size(64.dp)
+                modifier = Modifier.size(innerSize * 0.376f)
             )
         }
     }

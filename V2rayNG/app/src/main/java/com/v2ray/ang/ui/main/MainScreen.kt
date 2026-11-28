@@ -3,6 +3,7 @@ package com.v2ray.ang.ui.main
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
@@ -33,6 +34,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -49,7 +51,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -93,6 +97,22 @@ fun MainScreen(
             showSplash = false
         }
     }
+
+    // Live speed samples come from the VPN service while this screen is visible.
+    val appContext = LocalContext.current.applicationContext
+    DisposableEffect(Unit) {
+        TrafficMonitor.start(appContext)
+        onDispose { TrafficMonitor.stop(appContext) }
+    }
+    LaunchedEffect(isRunning) {
+        if (!isRunning) TrafficMonitor.reset()
+    }
+    // The animated background only shows on the Home tab; it fades in and out when switching tabs.
+    val ambientAlpha by animateFloatAsState(
+        targetValue = if (selectedTab == TAB_HOME) 1f else 0f,
+        animationSpec = tween(500),
+        label = "ambientAlpha"
+    )
     var showSearch by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var showDelAllConfirm by remember { mutableStateOf(false) }
@@ -212,6 +232,12 @@ fun MainScreen(
             .fillMaxSize()
             .background(backgroundBrush)
         ) {
+            if (ambientAlpha > 0.01f) {
+                AmbientBackground(
+                    isRunning = isRunning,
+                    modifier = Modifier.graphicsLayer { alpha = ambientAlpha }
+                )
+            }
             if (selectedTab == TAB_HOME) {
                 // Earth and light waves at the bottom of the Home tab.
                 Image(

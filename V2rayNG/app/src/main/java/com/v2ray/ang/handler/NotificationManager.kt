@@ -16,8 +16,10 @@ import com.v2ray.ang.core.CoreServiceManager
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.extension.delay
 import com.v2ray.ang.extension.toSpeedString
+import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.helper.NotificationHelper
 import com.v2ray.ang.receiver.WidgetProvider
+import com.v2ray.ang.ui.main.MSG_SPEED_UPDATE
 import com.v2ray.ang.ui.main.MainActivity
 import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.CoroutineScope
@@ -41,9 +43,14 @@ object NotificationManager {
     const val ACTION_SWITCH_NEXT = "${AppConfig.ANG_PACKAGE}.action.switch.next"
     const val ACTION_SWITCH_PREVIOUS = "${AppConfig.ANG_PACKAGE}.action.switch.previous"
     private const val NOTIFICATION_ICON_THRESHOLD = 3000
-    private const val QUERY_INTERVAL_MS = 3000L
+    // The service measures the speed every second for the live chart on the main screen.
+    private const val QUERY_INTERVAL_MS = 1000L
+    private const val MIN_QUERY_GAP_MS = 700L
+    private const val NOTIFICATION_UPDATE_INTERVAL_MS = 3000L
 
     private var lastQueryTime = 0L
+    private var lastNotificationUpdate = 0L
+    private var notificationShowedZero = false
     private var mBuilder: NotificationCompat.Builder? = null
     private var speedNotificationJob: Job? = null
     private var mNotificationManager: NotificationManager? = null
@@ -53,7 +60,6 @@ object NotificationManager {
      * @param currentConfig The current profile configuration.
      */
     fun startSpeedNotification() {
-        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED) != true) return
         if (speedNotificationJob != null || CoreServiceManager.isRunning() == false) return
 
         var lastZeroSpeed = false
@@ -323,7 +329,7 @@ object NotificationManager {
         val sinceLastQueryIn = (queryTime - lastQueryTime)
 
         // If the query interval is too short, skip this round to avoid excessive CPU usage
-        if (sinceLastQueryIn < QUERY_INTERVAL_MS) {
+        if (sinceLastQueryIn < MIN_QUERY_GAP_MS) {
             LogUtil.w(AppConfig.TAG, "Query interval too short: ${sinceLastQueryIn}ms, skipping")
             lastQueryTime = queryTime
             return lastZeroSpeed
@@ -357,7 +363,25 @@ object NotificationManager {
         val proxyTotal = proxyUplink + proxyDownlink
         val directTotal = directUplink + directDownlink
         val zeroSpeed = proxyTotal + directTotal == 0L
-        if (!zeroSpeed || !lastZeroSpeed) {
+
+        // Live speed for the main screen, in bytes per second:
+        // proxy up, proxy down, direct up, direct down.
+        getService()?.let { service ->
+            val speeds = "${(proxyUplink / sinceLastQueryInSeconds).toLong()}," +
+                    "${(proxyDownlink / sinceLastQueryInSeconds).toLong()}," +
+                    "${(directUplink / sinceLastQueryInSeconds).toLong()}," +
+                    "${(directDownlink / sinceLastQueryInSeconds).toLong()}"
+            MessageHelper.sendMsg2UI(service, MSG_SPEED_UPDATE, speeds)
+        }
+
+        // The notification text still follows the "speed in notification" setting, every 3 seconds.
+        val notificationEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED) == true
+        if (notificationEnabled &&
+            queryTime - lastNotificationUpdate >= NOTIFICATION_UPDATE_INTERVAL_MS &&
+            (!zeroSpeed || !notificationShowedZero)
+        ) {
+            lastNotificationUpdate = queryTime
+            notificationShowedZero = zeroSpeed
             val text = StringBuilder()
             appendSpeedString(
                 text, AppConfig.TAG_PROXY,
