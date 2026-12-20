@@ -32,11 +32,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -60,22 +62,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.v2ray.ang.R
-import com.v2ray.ang.ui.compose.GlassCard
+import com.v2ray.ang.ui.compose.HydraBorderLight
+import com.v2ray.ang.ui.compose.HydraOrange
+import com.v2ray.ang.ui.compose.HydraTeal
+import com.v2ray.ang.ui.compose.HydraTealSoft
 import com.v2ray.ang.ui.compose.LocalDarkTheme
 
-/**
- * Home tab: logo and app name on top, an optional "config found in clipboard" card, the globe with
- * the glowing power button on it, the connection status with a running timer, a live speed card
- * with a moving wave, and a server card at the bottom that shows the selected config.
- * The globe turns to the selected server's country when connected (see [CountryCoordinates]).
- * Tapping the status text while connected tests the current server.
- */
 @Composable
 fun MainHome(
     isRunning: Boolean,
@@ -92,23 +90,26 @@ fun MainHome(
     onSelectServer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // On short screens the power button and the speed card get a little smaller so everything fits.
     val compact = LocalConfiguration.current.screenHeightDp < 760
+    val darkTheme = LocalDarkTheme.current
+    val colors = MaterialTheme.colorScheme
 
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        // Top Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp),
+                .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onMenuClick) {
                 Icon(
                     painter = painterResource(R.drawable.ic_menu_24dp),
-                    contentDescription = stringResource(R.string.acc_open_menu)
+                    contentDescription = stringResource(R.string.acc_open_menu),
+                    tint = colors.onBackground
                 )
             }
             Row(
@@ -123,11 +124,25 @@ fun MainHome(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 3.sp)
+                    text = stringResource(R.string.app_name).uppercase(),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 2.sp
+                    ),
+                    color = colors.onBackground
                 )
             }
-            Spacer(modifier = Modifier.size(48.dp))
+            IconButton(
+                onClick = { if (isRunning && !connecting) onTestConnection() },
+                enabled = isRunning && !connecting
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_privacy_24dp),
+                    contentDescription = null,
+                    tint = if (isRunning) HydraTeal else colors.onSurfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.size(22.dp)
+                )
+            }
         }
 
         AnimatedVisibility(visible = clipboardOffer != null) {
@@ -138,7 +153,7 @@ fun MainHome(
                     onDismiss = onClipboardDismiss,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 6.dp)
+                        .padding(horizontal = 18.dp, vertical = 6.dp)
                 )
             }
         }
@@ -150,15 +165,14 @@ fun MainHome(
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            val globeSize = if (compact) 250.dp else 300.dp
-            val buttonSize = if (compact) 128.dp else 144.dp
+            val globeSize = if (compact) 235.dp else 280.dp
+            val buttonSize = if (compact) 118.dp else 134.dp
             val geo = remember(serverName) { CountryCoordinates.fromRemarks(serverName) }
 
-            // The power button sits on the lower edge of the globe.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(globeSize + buttonSize * 0.35f),
+                    .height(globeSize + buttonSize * 0.30f),
                 contentAlignment = Alignment.TopCenter
             ) {
                 HydraGlobe(
@@ -177,9 +191,9 @@ fun MainHome(
                 )
             }
 
-            Spacer(modifier = Modifier.height(if (compact) 8.dp else 12.dp))
+            Spacer(modifier = Modifier.height(if (compact) 6.dp else 10.dp))
 
-            // 0 = disconnected, 1 = connecting, 2 = connected
+            // Status Title + Green Dot
             val stateCode = when {
                 connecting -> 1
                 isRunning -> 2
@@ -187,126 +201,193 @@ fun MainHome(
             }
             Crossfade(
                 targetState = stateCode,
-                animationSpec = tween(500),
+                animationSpec = tween(400),
                 label = "statusTitle"
             ) { code ->
-                Text(
-                    text = when (code) {
-                        1 -> "Connecting..."
-                        2 -> "Connected"
-                        else -> "Disconnected"
-                    },
-                    style = MaterialTheme.typography.headlineSmall
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = when (code) {
+                            1 -> "Connecting..."
+                            2 -> "Connected"
+                            else -> "Disconnected"
+                        },
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = colors.onBackground
+                    )
+                    if (code == 2) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(HydraTeal)
+                        )
+                    }
+                }
             }
 
+            // Timer
             AnimatedVisibility(visible = isRunning && !connecting) {
-                ConnectionTimer(
-                    connectedSince = connectedSince,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
+                Box(modifier = Modifier.padding(top = 2.dp)) {
+                    ConnectionTimer(connectedSince = connectedSince)
+                }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = when {
-                    connecting -> "Please wait"
-                    isRunning -> statusText
-                    else -> "Tap to connect"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Pill Status Badge ("Secure Tunnel Active • Tap to test")
+            val pillBg = when {
+                isRunning && !darkTheme -> HydraTealSoft
+                isRunning && darkTheme -> HydraTeal.copy(alpha = 0.16f)
+                else -> colors.surfaceVariant.copy(alpha = 0.7f)
+            }
+            val pillTextColor = if (isRunning) HydraTeal else colors.onSurfaceVariant
+
+            Row(
                 modifier = Modifier
-                    .padding(horizontal = 32.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(pillBg)
                     .then(
                         if (isRunning && !connecting) Modifier.clickable(onClick = onTestConnection)
                         else Modifier
                     )
-            )
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(if (isRunning) HydraTeal else colors.outline)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = when {
+                        connecting -> "Establishing Secure Tunnel..."
+                        isRunning -> statusText.ifBlank { "Secure Tunnel Active" }
+                        else -> "Tap power button to connect"
+                    },
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                    color = pillTextColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
 
-            Spacer(modifier = Modifier.height(if (compact) 12.dp else 20.dp))
+            Spacer(modifier = Modifier.height(if (compact) 12.dp else 18.dp))
 
+            // Live Traffic Card
             LiveTrafficCard(
                 isRunning = isRunning,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                height = if (compact) 124.dp else 150.dp
+                    .padding(horizontal = 18.dp),
+                height = if (compact) 122.dp else 142.dp
             )
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            GlassCard(
+            // Active Server Card
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 12.dp)
-                    .animateContentSize(),
-                onClick = onSelectServer
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 14.dp)
+                    .animateContentSize()
+                    .shadow(
+                        elevation = if (darkTheme) 0.dp else 6.dp,
+                        shape = RoundedCornerShape(18.dp),
+                        ambientColor = Color.Black.copy(alpha = 0.06f),
+                        spotColor = Color.Black.copy(alpha = 0.06f)
+                    )
+                    .clip(RoundedCornerShape(18.dp))
+                    .border(
+                        width = 1.dp,
+                        color = if (darkTheme) colors.outlineVariant else HydraBorderLight,
+                        shape = RoundedCornerShape(18.dp)
+                    )
+                    .clickable(onClick = onSelectServer),
+                color = colors.surface,
+                shape = RoundedCornerShape(18.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    GlobeIcon(color = MaterialTheme.colorScheme.onSurface)
-                    Spacer(modifier = Modifier.width(14.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(if (isRunning) HydraTealSoft else colors.surfaceVariant),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        GlobeIcon(color = if (isRunning) HydraTeal else colors.onSurfaceVariant)
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = serverName?.takeIf { it.isNotBlank() } ?: "Select Server",
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (!serverName.isNullOrBlank()) {
-                            Text(
-                                text = "Tap to change server",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = if (!serverName.isNullOrBlank()) "Tap to change server" else "No configuration selected",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1
+                        )
                     }
-                    Text(
-                        text = "\u203A",
-                        fontSize = 24.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .border(1.dp, colors.outlineVariant, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "\u203A",
+                            fontSize = 18.sp,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-/**
- * Big round power button. While connecting a bright arc spins around the ring; while connected
- * the ring lights up, the glow pulses and two rings spread outward like a signal. The button
- * shrinks slightly while pressed and gives a short vibration on tap.
- */
 @Composable
 fun PowerButton(
     isRunning: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     connecting: Boolean = false,
-    outerSize: Dp = 230.dp
+    outerSize: Dp = 134.dp
 ) {
-    val accent = MaterialTheme.colorScheme.secondary
+    val accent = HydraTeal
     val idle = MaterialTheme.colorScheme.outline
     val lit = isRunning || connecting
     val ringColor by animateColorAsState(
         targetValue = if (lit) accent else idle,
-        animationSpec = tween(500),
+        animationSpec = tween(450),
         label = "powerRing"
     )
     val glowAlpha by animateFloatAsState(
         targetValue = when {
-            isRunning -> 0.55f
-            connecting -> 0.38f
-            else -> 0.16f
+            isRunning -> 0.45f
+            connecting -> 0.35f
+            else -> 0.14f
         },
-        animationSpec = tween(600),
+        animationSpec = tween(550),
         label = "powerGlow"
     )
     val transition = rememberInfiniteTransition(label = "power")
@@ -351,19 +432,19 @@ fun PowerButton(
     val haptic = LocalHapticFeedback.current
     val description = stringResource(if (isRunning) R.string.acc_stop else R.string.acc_start)
 
-    val innerSize = outerSize * 0.74f
+    val innerSize = outerSize * 0.72f
     val darkTheme = LocalDarkTheme.current
     val buttonFill = if (darkTheme) {
         Brush.verticalGradient(listOf(Color(0xFF0F1B30), Color(0xFF060C18)))
     } else {
-        Brush.verticalGradient(listOf(Color.White, Color(0xFFE8F0FA)))
+        Brush.verticalGradient(listOf(Color.White, Color(0xFFF3F8FA)))
     }
 
     Box(
         modifier = modifier.size(outerSize),
         contentAlignment = Alignment.Center
     ) {
-        // Soft glow behind the button
+        // Dual-tone soft glow behind button (teal + subtle coral aura when connected)
         Box(
             modifier = Modifier
                 .matchParentSize()
@@ -374,20 +455,27 @@ fun PowerButton(
                 }
                 .background(
                     brush = Brush.radialGradient(
-                        colors = listOf(accent.copy(alpha = glowAlpha), Color.Transparent)
+                        colors = if (isRunning) {
+                            listOf(
+                                accent.copy(alpha = glowAlpha),
+                                HydraOrange.copy(alpha = glowAlpha * 0.35f),
+                                Color.Transparent
+                            )
+                        } else {
+                            listOf(accent.copy(alpha = glowAlpha), Color.Transparent)
+                        }
                     ),
                     shape = CircleShape
                 )
         )
 
-        // Rings spreading outward while connected
         if (isRunning) {
             Canvas(modifier = Modifier.matchParentSize()) {
                 val inner = innerSize.toPx() / 2f
                 val outer = size.minDimension / 2f
                 listOf(rippleA.value, rippleB.value).forEach { t ->
                     val radius = inner + (outer - inner) * t
-                    val alpha = (1f - t) * (1f - t) * 0.5f
+                    val alpha = (1f - t) * (1f - t) * 0.45f
                     drawCircle(
                         color = accent.copy(alpha = alpha),
                         radius = radius,
@@ -397,13 +485,12 @@ fun PowerButton(
             }
         }
 
-        // Spinning arc while the connection is being made
         if (connecting) {
             Canvas(modifier = Modifier.matchParentSize()) {
-                val radius = innerSize.toPx() / 2f + 10.dp.toPx()
+                val radius = innerSize.toPx() / 2f + 8.dp.toPx()
                 val topLeft = Offset(center.x - radius, center.y - radius)
                 val arcSize = Size(radius * 2f, radius * 2f)
-                val stroke = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+                val stroke = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
                 val start = spin.value
                 drawArc(accent.copy(alpha = 0.22f), start - 45f, 45f, false, topLeft, arcSize, style = stroke)
                 drawArc(accent.copy(alpha = 0.55f), start, 45f, false, topLeft, arcSize, style = stroke)
@@ -411,7 +498,7 @@ fun PowerButton(
             }
         }
 
-        // The button itself
+        // Main circular button with Power Glyph + ON/OFF label
         Box(
             modifier = Modifier
                 .size(innerSize)
@@ -419,7 +506,10 @@ fun PowerButton(
                     scaleX = pressScale
                     scaleY = pressScale
                 }
-                .then(if (darkTheme) Modifier else Modifier.shadow(12.dp, CircleShape, spotColor = ringColor))
+                .then(
+                    if (darkTheme) Modifier
+                    else Modifier.shadow(14.dp, CircleShape, spotColor = ringColor.copy(alpha = 0.45f))
+                )
                 .clip(CircleShape)
                 .background(buttonFill)
                 .border(3.dp, ringColor, CircleShape)
@@ -435,24 +525,35 @@ fun PowerButton(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            PowerGlyph(
-                color = ringColor,
-                modifier = Modifier
-                    .size(innerSize * 0.376f)
-                    .graphicsLayer {
-                        // The symbol breathes while connecting
-                        alpha = if (connecting) 0.55f + 0.45f * ((pulseScale - 1f) / 0.07f) else 1f
-                    }
-            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                PowerGlyph(
+                    color = ringColor,
+                    modifier = Modifier
+                        .size(innerSize * 0.34f)
+                        .graphicsLayer {
+                            alpha = if (connecting) 0.55f + 0.45f * ((pulseScale - 1f) / 0.07f) else 1f
+                        }
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = if (isRunning) "ON" else if (connecting) "..." else "OFF",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = ringColor,
+                    letterSpacing = 1.sp
+                )
+            }
         }
     }
 }
 
-/** The classic power symbol: an open ring with a short line at the top. */
 @Composable
 private fun PowerGlyph(color: Color, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
-        val strokeWidth = size.minDimension * 0.09f
+        val strokeWidth = size.minDimension * 0.10f
         val radius = size.minDimension / 2f - strokeWidth
         val c = center
         drawArc(
@@ -476,8 +577,8 @@ private fun PowerGlyph(color: Color, modifier: Modifier = Modifier) {
 
 @Composable
 private fun GlobeIcon(color: Color) {
-    Canvas(modifier = Modifier.size(24.dp)) {
-        val sw = 1.8.dp.toPx()
+    Canvas(modifier = Modifier.size(20.dp)) {
+        val sw = 1.6.dp.toPx()
         val stroke = Stroke(width = sw)
         val r = size.minDimension / 2f - sw
         drawCircle(color = color, radius = r, style = stroke)

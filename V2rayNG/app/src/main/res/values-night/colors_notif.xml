@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="notif_hydra_bg">#0F1A2C</color>
+    <color name="notif_hydra_title">#F1F5F9</color>
+    <color name="notif_hydra_subtitle">#E2E8F0</color>
+    <color name="notif_hydra_muted">#94A3B8</color>
+    <color name="notif_hydra_divider">#1F3454</color>
+    <color name="notif_hydra_badge_connected_bg">#113B38</color>
+    <color name="notif_hydra_badge_connected_text">#2DD4BF</color>
+    <color name="notif_hydra_badge_disconnected_bg">#1E293B</color>
+    <color name="notif_hydra_badge_disconnected_text">#94A3B8</color>
+    <color name="notif_hydra_btn_sec_bg">#16243A</color>
+    <color name="notif_hydra_btn_sec_stroke">#2C4466</color>
+    <color name="notif_hydra_btn_sec_text">#E2E8F0</color>
+</resources>

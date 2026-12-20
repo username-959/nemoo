@@ -8,8 +8,12 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.os.Build
+import android.os.SystemClock
+import android.view.View
+import android.widget.RemoteViews
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.core.CoreServiceManager
@@ -20,15 +24,14 @@ import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.helper.NotificationHelper
 import com.v2ray.ang.receiver.WidgetProvider
 import com.v2ray.ang.ui.main.MSG_SPEED_UPDATE
-import com.v2ray.ang.ui.main.PREF_CONNECTED_SINCE
 import com.v2ray.ang.ui.main.MainActivity
+import com.v2ray.ang.ui.main.PREF_CONNECTED_SINCE
 import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlin.math.min
 
 object NotificationManager {
     private const val NOTIFICATION_ID = 1
@@ -40,14 +43,11 @@ object NotificationManager {
     private const val NOTIFICATION_PENDING_INTENT_CONNECT = 5
     private const val IDLE_NOTIFICATION_ID = 2
 
-    /** Hydra teal, used to tint the small icon and the action row. */
     private const val HYDRA_NOTIFICATION_COLOR = 0xFF14B8A6.toInt()
 
-    /** Notification buttons that switch to the previous / next config. Handled by [WidgetProvider]. */
     const val ACTION_SWITCH_NEXT = "${AppConfig.ANG_PACKAGE}.action.switch.next"
     const val ACTION_SWITCH_PREVIOUS = "${AppConfig.ANG_PACKAGE}.action.switch.previous"
     private const val NOTIFICATION_ICON_THRESHOLD = 3000
-    // The service measures the speed every second for the live chart on the main screen.
     private const val QUERY_INTERVAL_MS = 1000L
     private const val MIN_QUERY_GAP_MS = 700L
     private const val NOTIFICATION_UPDATE_INTERVAL_MS = 3000L
@@ -59,10 +59,9 @@ object NotificationManager {
     private var speedNotificationJob: Job? = null
     private var mNotificationManager: NotificationManager? = null
 
-    /**
-     * Starts the speed notification.
-     * @param currentConfig The current profile configuration.
-     */
+    private var currentServerTitle: String = ""
+    private var currentConnectedSince: Long = 0L
+
     fun startSpeedNotification() {
         if (speedNotificationJob != null || CoreServiceManager.isRunning() == false) return
 
@@ -76,100 +75,68 @@ object NotificationManager {
         }
     }
 
-    /**
-     * Shows the notification.
-     * @param currentConfig The current profile configuration.
-     */
     fun showNotification(currentConfig: ProfileItem?) {
         val service = getService() ?: return
 
-        // Remember when this connection started, so the main screen can show a running timer.
         if (mBuilder == null) {
             MmkvManager.encodeSettings(PREF_CONNECTED_SINCE, System.currentTimeMillis().toString())
         }
 
-        // Start time of this connection, shown by the system as a running timer in the notification header.
-        val connectedSince = MmkvManager.decodeSettingsString(PREF_CONNECTED_SINCE, "0")
+        currentConnectedSince = MmkvManager.decodeSettingsString(PREF_CONNECTED_SINCE, "0")
             ?.toLongOrNull()?.takeIf { it > 0L } ?: System.currentTimeMillis()
+        currentServerTitle = currentConfig?.remarks ?: service.getString(R.string.app_name)
 
-        // Reset last query time to avoid querying stats too soon after showing the notification
         lastQueryTime = System.currentTimeMillis()
 
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-
         val startMainIntent = Intent(service, MainActivity::class.java)
-        val contentPendingIntent = PendingIntent.getActivity(service, NOTIFICATION_PENDING_INTENT_CONTENT, startMainIntent, flags)
-
-        val stopV2RayIntent = Intent(AppConfig.BROADCAST_ACTION_SERVICE)
-        stopV2RayIntent.`package` = AppConfig.ANG_PACKAGE
-        stopV2RayIntent.putExtra("key", AppConfig.MSG_STATE_STOP)
-        val stopV2RayPendingIntent = PendingIntent.getBroadcast(service, NOTIFICATION_PENDING_INTENT_STOP_V2RAY, stopV2RayIntent, flags)
-
-        val restartV2RayIntent = Intent(AppConfig.BROADCAST_ACTION_SERVICE)
-        restartV2RayIntent.`package` = AppConfig.ANG_PACKAGE
-        restartV2RayIntent.putExtra("key", AppConfig.MSG_STATE_RESTART)
-        val restartV2RayPendingIntent = PendingIntent.getBroadcast(service, NOTIFICATION_PENDING_INTENT_RESTART_V2RAY, restartV2RayIntent, flags)
-
-        val previousPendingIntent = switchPendingIntent(service, ACTION_SWITCH_PREVIOUS, NOTIFICATION_PENDING_INTENT_PREVIOUS)
-        val nextPendingIntent = switchPendingIntent(service, ACTION_SWITCH_NEXT, NOTIFICATION_PENDING_INTENT_NEXT)
+        val contentPendingIntent = PendingIntent.getActivity(
+            service, NOTIFICATION_PENDING_INTENT_CONTENT, startMainIntent, flags
+        )
 
         val channelId =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 createNotificationChannel()
             } else {
-                // If earlier version channel ID is not used
-                // https://developer.android.com/reference/android/support/v4/app/NotificationCompat.Builder.html#NotificationCompat.Builder(android.content.Context)
                 ""
             }
 
+        val collapsedViews = buildCollapsedRemoteViews(
+            context = service,
+            serverTitle = currentServerTitle,
+            connected = true,
+            connectedSince = currentConnectedSince
+        )
+        val expandedViews = buildExpandedRemoteViews(
+            context = service,
+            serverTitle = currentServerTitle,
+            connected = true,
+            connectedSince = currentConnectedSince,
+            proxyLine = "0 B/s ↑   0 B/s ↓",
+            directLine = "0 B/s ↑   0 B/s ↓"
+        )
+
         mBuilder = NotificationCompat.Builder(service, channelId)
             .setSmallIcon(R.drawable.ic_stat_name)
-            .setContentTitle(currentConfig?.remarks ?: service.getString(R.string.app_name))
+            .setContentTitle(currentServerTitle)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
-            .setWhen(connectedSince)
-            .setShowWhen(true)
-            .setUsesChronometer(true)
             .setColor(HYDRA_NOTIFICATION_COLOR)
             .setOnlyAlertOnce(true)
             .setContentIntent(contentPendingIntent)
-            .addAction(
-                R.drawable.ic_arrow_back_24dp,
-                "Previous",
-                previousPendingIntent
-            )
-            .addAction(
-                R.drawable.ic_delete_24dp,
-                service.getString(R.string.notification_action_stop_v2ray),
-                stopV2RayPendingIntent
-            )
-            .addAction(
-                R.drawable.ic_arrow_forward_24dp,
-                "Next",
-                nextPendingIntent
-            )
+            .setCustomContentView(collapsedViews)
+            .setCustomBigContentView(expandedViews)
 
-        //mBuilder?.setDefaults(NotificationCompat.FLAG_ONLY_ALERT_ONCE)
-
-        // The "disconnected" notification is replaced by this one.
         (service.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(IDLE_NOTIFICATION_ID)
         service.startForeground(NOTIFICATION_ID, mBuilder?.build())
     }
 
-    /**
-     * Fulfills or refreshes the foreground-service contract before a start command can
-     * return early. A duplicate startForegroundService call still requires the service
-     * to enter foreground state promptly, even when the core is already running.
-     */
     fun ensureForeground() {
         val service = getService() ?: return
         val notification = mBuilder?.build()
         if (notification == null) showNotification(null) else service.startForeground(NOTIFICATION_ID, notification)
     }
 
-    /**
-     * Cancels the notification.
-     */
     fun cancelNotification() {
         val service = getService() ?: return
         service.stopForeground(Service.STOP_FOREGROUND_REMOVE)
@@ -181,14 +148,11 @@ object NotificationManager {
         mNotificationManager = null
     }
 
-    /**
-     * Stops the speed notification.
-     */
     fun stopSpeedNotification() {
         speedNotificationJob?.let {
             it.cancel()
             speedNotificationJob = null
-            updateNotification("", 0, 0)
+            updateNotification("0 B/s ↑   0 B/s ↓", "0 B/s ↑   0 B/s ↓", 0, 0)
         }
     }
 
@@ -203,26 +167,117 @@ object NotificationManager {
         )
     }
 
-    /**
-     * Shows (or refreshes) the notification that stays after disconnecting: the selected config's
-     * name with Previous / Connect / Next buttons. It can be swiped away, and it is replaced by the
-     * normal notification as soon as the VPN connects.
-     */
+    private fun stopPendingIntent(context: Context): PendingIntent {
+        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        val stopV2RayIntent = Intent(AppConfig.BROADCAST_ACTION_SERVICE)
+        stopV2RayIntent.`package` = AppConfig.ANG_PACKAGE
+        stopV2RayIntent.putExtra("key", AppConfig.MSG_STATE_STOP)
+        return PendingIntent.getBroadcast(
+            context, NOTIFICATION_PENDING_INTENT_STOP_V2RAY, stopV2RayIntent, flags
+        )
+    }
+
+    private fun connectPendingIntent(context: Context): PendingIntent {
+        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        val connectIntent = Intent(context, WidgetProvider::class.java)
+        connectIntent.action = AppConfig.BROADCAST_ACTION_WIDGET_CLICK
+        return PendingIntent.getBroadcast(
+            context, NOTIFICATION_PENDING_INTENT_CONNECT, connectIntent, flags
+        )
+    }
+
+    private fun buildCollapsedRemoteViews(
+        context: Context,
+        serverTitle: String,
+        connected: Boolean,
+        connectedSince: Long
+    ): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.notification_hydra_collapsed)
+        views.setTextViewText(R.id.tv_app_name, context.getString(R.string.app_name).uppercase())
+        views.setTextViewText(R.id.tv_server_name, serverTitle)
+
+        if (connected) {
+            val badgeText = ContextCompat.getColor(context, R.color.notif_hydra_badge_connected_text)
+            views.setInt(R.id.badge_status, "setBackgroundResource", R.drawable.bg_notif_badge_connected)
+            views.setTextViewText(R.id.tv_status_label, "• Connected • ")
+            views.setTextColor(R.id.tv_status_label, badgeText)
+            views.setTextColor(R.id.chronometer_timer, badgeText)
+            val elapsed = (System.currentTimeMillis() - connectedSince).coerceAtLeast(0L)
+            views.setViewVisibility(R.id.chronometer_timer, View.VISIBLE)
+            views.setChronometer(R.id.chronometer_timer, SystemClock.elapsedRealtime() - elapsed, null, true)
+        } else {
+            val badgeText = ContextCompat.getColor(context, R.color.notif_hydra_badge_disconnected_text)
+            views.setInt(R.id.badge_status, "setBackgroundResource", R.drawable.bg_notif_badge_disconnected)
+            views.setTextViewText(R.id.tv_status_label, "• Disconnected")
+            views.setTextColor(R.id.tv_status_label, badgeText)
+            views.setViewVisibility(R.id.chronometer_timer, View.GONE)
+        }
+        return views
+    }
+
+    private fun buildExpandedRemoteViews(
+        context: Context,
+        serverTitle: String,
+        connected: Boolean,
+        connectedSince: Long,
+        proxyLine: String,
+        directLine: String
+    ): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.notification_hydra_expanded)
+        views.setTextViewText(R.id.tv_app_name, context.getString(R.string.app_name).uppercase())
+        views.setTextViewText(R.id.tv_server_name, serverTitle)
+
+        if (connected) {
+            val badgeText = ContextCompat.getColor(context, R.color.notif_hydra_badge_connected_text)
+            views.setInt(R.id.badge_status, "setBackgroundResource", R.drawable.bg_notif_badge_connected)
+            views.setTextViewText(R.id.tv_status_label, "• Connected • ")
+            views.setTextColor(R.id.tv_status_label, badgeText)
+            views.setTextColor(R.id.chronometer_timer, badgeText)
+            val elapsed = (System.currentTimeMillis() - connectedSince).coerceAtLeast(0L)
+            views.setViewVisibility(R.id.chronometer_timer, View.VISIBLE)
+            views.setChronometer(R.id.chronometer_timer, SystemClock.elapsedRealtime() - elapsed, null, true)
+
+            views.setViewVisibility(R.id.layout_speeds, View.VISIBLE)
+            views.setTextViewText(R.id.tv_proxy_speed, proxyLine)
+            views.setTextViewText(R.id.tv_direct_speed, directLine)
+
+            views.setInt(R.id.btn_primary_action, "setBackgroundResource", R.drawable.bg_notif_btn_stop)
+            views.setTextViewText(R.id.btn_primary_action, "■ Stop Connection")
+            views.setOnClickPendingIntent(R.id.btn_primary_action, stopPendingIntent(context))
+        } else {
+            val badgeText = ContextCompat.getColor(context, R.color.notif_hydra_badge_disconnected_text)
+            views.setInt(R.id.badge_status, "setBackgroundResource", R.drawable.bg_notif_badge_disconnected)
+            views.setTextViewText(R.id.tv_status_label, "• Disconnected")
+            views.setTextColor(R.id.tv_status_label, badgeText)
+            views.setViewVisibility(R.id.chronometer_timer, View.GONE)
+
+            views.setViewVisibility(R.id.layout_speeds, View.GONE)
+
+            views.setInt(R.id.btn_primary_action, "setBackgroundResource", R.drawable.bg_notif_btn_connect)
+            views.setTextViewText(R.id.btn_primary_action, "▶ Connect")
+            views.setOnClickPendingIntent(R.id.btn_primary_action, connectPendingIntent(context))
+        }
+
+        views.setOnClickPendingIntent(
+            R.id.btn_previous,
+            switchPendingIntent(context, ACTION_SWITCH_PREVIOUS, NOTIFICATION_PENDING_INTENT_PREVIOUS)
+        )
+        views.setOnClickPendingIntent(
+            R.id.btn_next,
+            switchPendingIntent(context, ACTION_SWITCH_NEXT, NOTIFICATION_PENDING_INTENT_NEXT)
+        )
+        return views
+    }
+
     fun showIdleNotification(context: Context) {
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val contentPendingIntent = PendingIntent.getActivity(
             context, NOTIFICATION_PENDING_INTENT_CONTENT, Intent(context, MainActivity::class.java), flags
         )
 
-        val connectIntent = Intent(context, WidgetProvider::class.java)
-        // The widget receiver starts the service when it is stopped, so the button reuses it.
-        connectIntent.action = AppConfig.BROADCAST_ACTION_WIDGET_CLICK
-        val connectPendingIntent = PendingIntent.getBroadcast(
-            context, NOTIFICATION_PENDING_INTENT_CONNECT, connectIntent, flags
-        )
-
         val selectedName = MmkvManager.getSelectServer()
             ?.let { MmkvManager.decodeServerConfig(it)?.remarks }
+            ?: context.getString(R.string.app_name)
 
         val channelId = AppConfig.RAY_NG_CHANNEL_ID
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -237,37 +292,38 @@ object NotificationManager {
             }
         }
 
+        val collapsedViews = buildCollapsedRemoteViews(
+            context = context,
+            serverTitle = selectedName,
+            connected = false,
+            connectedSince = 0L
+        )
+        val expandedViews = buildExpandedRemoteViews(
+            context = context,
+            serverTitle = selectedName,
+            connected = false,
+            connectedSince = 0L,
+            proxyLine = "",
+            directLine = ""
+        )
+
         val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_stat_name)
-            .setContentTitle(selectedName ?: context.getString(R.string.app_name))
+            .setContentTitle(selectedName)
             .setContentText("Disconnected")
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(false)
             .setColor(HYDRA_NOTIFICATION_COLOR)
-            .setShowWhen(false)
             .setOnlyAlertOnce(true)
             .setContentIntent(contentPendingIntent)
-            .addAction(
-                R.drawable.ic_arrow_back_24dp,
-                "Previous",
-                switchPendingIntent(context, ACTION_SWITCH_PREVIOUS, NOTIFICATION_PENDING_INTENT_PREVIOUS)
-            )
-            .addAction(R.drawable.ic_play_24dp, "Connect", connectPendingIntent)
-            .addAction(
-                R.drawable.ic_arrow_forward_24dp,
-                "Next",
-                switchPendingIntent(context, ACTION_SWITCH_NEXT, NOTIFICATION_PENDING_INTENT_NEXT)
-            )
+            .setCustomContentView(collapsedViews)
+            .setCustomBigContentView(expandedViews)
             .build()
 
         (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
             .notify(IDLE_NOTIFICATION_ID, notification)
     }
 
-    /**
-     * Creates a notification channel for Android O and above.
-     * @return The channel ID.
-     */
     @RequiresApi(Build.VERSION_CODES.O)
     private fun createNotificationChannel(): String {
         val channelId = AppConfig.RAY_NG_CHANNEL_ID
@@ -276,7 +332,6 @@ object NotificationManager {
             context = service,
             channelId = channelId,
             channelNameRes = R.string.notification_channel_service,
-            // Foreground-service notifications must remain visible; LOW is silent but valid.
             importance = NotificationManager.IMPORTANCE_LOW,
         ) {
             lightColor = Color.DKGRAY
@@ -285,31 +340,35 @@ object NotificationManager {
         return channelId
     }
 
-    /**
-     * Updates the notification with the given content text and traffic data.
-     * @param contentText The content text.
-     * @param proxyTraffic The proxy traffic.
-     * @param directTraffic The direct traffic.
-     */
-    private fun updateNotification(contentText: String?, proxyTraffic: Long, directTraffic: Long) {
-        if (mBuilder != null) {
-            if (proxyTraffic < NOTIFICATION_ICON_THRESHOLD && directTraffic < NOTIFICATION_ICON_THRESHOLD) {
-                mBuilder?.setSmallIcon(R.drawable.ic_stat_name)
-            } else if (proxyTraffic > directTraffic) {
-                mBuilder?.setSmallIcon(R.drawable.ic_stat_proxy)
-            } else {
-                mBuilder?.setSmallIcon(R.drawable.ic_stat_direct)
-            }
-            mBuilder?.setStyle(NotificationCompat.BigTextStyle().bigText(contentText))
-            mBuilder?.setContentText(contentText)
-            getNotificationManager()?.notify(NOTIFICATION_ID, mBuilder?.build())
+    private fun updateNotification(
+        proxyLine: String,
+        directLine: String,
+        proxyTraffic: Long,
+        directTraffic: Long
+    ) {
+        val service = getService() ?: return
+        val builder = mBuilder ?: return
+
+        if (proxyTraffic < NOTIFICATION_ICON_THRESHOLD && directTraffic < NOTIFICATION_ICON_THRESHOLD) {
+            builder.setSmallIcon(R.drawable.ic_stat_name)
+        } else if (proxyTraffic > directTraffic) {
+            builder.setSmallIcon(R.drawable.ic_stat_proxy)
+        } else {
+            builder.setSmallIcon(R.drawable.ic_stat_direct)
         }
+
+        val expandedViews = buildExpandedRemoteViews(
+            context = service,
+            serverTitle = currentServerTitle,
+            connected = true,
+            connectedSince = currentConnectedSince,
+            proxyLine = proxyLine,
+            directLine = directLine
+        )
+        builder.setCustomBigContentView(expandedViews)
+        getNotificationManager()?.notify(NOTIFICATION_ID, builder.build())
     }
 
-    /**
-     * Gets the notification manager.
-     * @return The notification manager.
-     */
     private fun getNotificationManager(): NotificationManager? {
         if (mNotificationManager == null) {
             val service = getService() ?: return null
@@ -318,34 +377,10 @@ object NotificationManager {
         return mNotificationManager
     }
 
-    /**
-     * Appends the speed string to the given text.
-     * @param text The text to append to.
-     * @param name The name of the tag.
-     * @param up The uplink speed.
-     * @param down The downlink speed.
-     */
-    private fun appendSpeedString(text: StringBuilder, name: String?, up: Double, down: Double) {
-        var n = name ?: "no tag"
-        n = n.take(min(n.length, 6))
-        text.append(n)
-        for (i in n.length..6 step 2) {
-            text.append("\t")
-        }
-        text.append("•  ${up.toLong().toSpeedString()}↑  ${down.toLong().toSpeedString()}↓\n")
-    }
-
-    /**
-     * Updates the speed notification once.
-     * Queries traffic stats, separates proxy and direct, and updates the notification.
-     * @param lastZeroSpeed The previous zero speed state.
-     * @return The current zero speed state.
-     */
     private fun updateSpeedNotificationOnce(lastZeroSpeed: Boolean): Boolean {
         val queryTime = System.currentTimeMillis()
         val sinceLastQueryIn = (queryTime - lastQueryTime)
 
-        // If the query interval is too short, skip this round to avoid excessive CPU usage
         if (sinceLastQueryIn < MIN_QUERY_GAP_MS) {
             LogUtil.w(AppConfig.TAG, "Query interval too short: ${sinceLastQueryIn}ms, skipping")
             lastQueryTime = queryTime
@@ -367,7 +402,6 @@ object NotificationManager {
                     }
                 }
 
-                // Accumulate stats for all proxy outbounds (including custom subscription tags)
                 stat.tag != AppConfig.TAG_BLOCKED -> {
                     when (stat.direction) {
                         AppConfig.UPLINK -> proxyUplink += stat.value
@@ -381,8 +415,6 @@ object NotificationManager {
         val directTotal = directUplink + directDownlink
         val zeroSpeed = proxyTotal + directTotal == 0L
 
-        // Live speed for the main screen, in bytes per second:
-        // proxy up, proxy down, direct up, direct down.
         getService()?.let { service ->
             val speeds = "${(proxyUplink / sinceLastQueryInSeconds).toLong()}," +
                     "${(proxyDownlink / sinceLastQueryInSeconds).toLong()}," +
@@ -391,7 +423,6 @@ object NotificationManager {
             MessageHelper.sendMsg2UI(service, MSG_SPEED_UPDATE, speeds)
         }
 
-        // The notification text still follows the "speed in notification" setting, every 3 seconds.
         val notificationEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED) == true
         if (notificationEnabled &&
             queryTime - lastNotificationUpdate >= NOTIFICATION_UPDATE_INTERVAL_MS &&
@@ -399,28 +430,19 @@ object NotificationManager {
         ) {
             lastNotificationUpdate = queryTime
             notificationShowedZero = zeroSpeed
-            val text = StringBuilder()
-            appendSpeedString(
-                text, AppConfig.TAG_PROXY,
-                proxyUplink / sinceLastQueryInSeconds,
-                proxyDownlink / sinceLastQueryInSeconds
-            )
+            val proxyUpStr = (proxyUplink / sinceLastQueryInSeconds).toLong().toSpeedString()
+            val proxyDownStr = (proxyDownlink / sinceLastQueryInSeconds).toLong().toSpeedString()
+            val directUpStr = (directUplink / sinceLastQueryInSeconds).toLong().toSpeedString()
+            val directDownStr = (directDownlink / sinceLastQueryInSeconds).toLong().toSpeedString()
 
-            appendSpeedString(
-                text, AppConfig.TAG_DIRECT,
-                directUplink / sinceLastQueryInSeconds,
-                directDownlink / sinceLastQueryInSeconds
-            )
-            updateNotification(text.toString(), proxyTotal, directTotal)
+            val proxyLine = "$proxyUpStr ↑   $proxyDownStr ↓"
+            val directLine = "$directUpStr ↑   $directDownStr ↓"
+            updateNotification(proxyLine, directLine, proxyTotal, directTotal)
         }
         lastQueryTime = queryTime
         return zeroSpeed
     }
 
-    /**
-     * Gets the service instance.
-     * @return The service instance.
-     */
     private fun getService(): Service? {
         return CoreServiceManager.serviceControl?.get()?.getService()
     }

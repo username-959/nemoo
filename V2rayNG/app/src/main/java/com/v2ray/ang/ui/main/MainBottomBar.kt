@@ -1,6 +1,8 @@
 package com.v2ray.ang.ui.main
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,30 +16,34 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.v2ray.ang.ui.compose.glass
+import com.v2ray.ang.ui.compose.HydraBorderLight
+import com.v2ray.ang.ui.compose.HydraTeal
+import com.v2ray.ang.ui.compose.LocalDarkTheme
 
 private enum class NavIconKind { Home, Configs, Logs, Settings }
 
-/**
- * Glass navigation bar at the bottom of the main screen: Home, Configs, Logs, Settings.
- * Home and Configs are tabs of the main screen; Logs and Settings open their own screens.
- */
 @Composable
 fun MainNavBar(
     selectedTab: Int,
@@ -47,6 +53,10 @@ fun MainNavBar(
     onSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val darkTheme = LocalDarkTheme.current
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(24.dp)
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -54,18 +64,36 @@ fun MainNavBar(
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
-        Row(
+        Surface(
             modifier = Modifier
                 .widthIn(max = 480.dp)
                 .fillMaxWidth()
-                .glass(RoundedCornerShape(28.dp))
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .shadow(
+                    elevation = if (darkTheme) 0.dp else 10.dp,
+                    shape = shape,
+                    ambientColor = Color.Black.copy(alpha = 0.08f),
+                    spotColor = Color.Black.copy(alpha = 0.08f)
+                )
+                .clip(shape)
+                .border(
+                    width = 1.dp,
+                    color = if (darkTheme) colors.outlineVariant else HydraBorderLight,
+                    shape = shape
+                ),
+            color = colors.surface,
+            shape = shape
         ) {
-            NavItem("Home", NavIconKind.Home, selectedTab == 0, onHome, Modifier.weight(1f))
-            NavItem("Configs", NavIconKind.Configs, selectedTab == 1, onConfigs, Modifier.weight(1f))
-            NavItem("Logs", NavIconKind.Logs, false, onLogs, Modifier.weight(1f))
-            NavItem("Settings", NavIconKind.Settings, false, onSettings, Modifier.weight(1f))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                NavItem("Home", NavIconKind.Home, selectedTab == 0, onHome, Modifier.weight(1f))
+                NavItem("Configs", NavIconKind.Configs, selectedTab == 1, onConfigs, Modifier.weight(1f))
+                NavItem("Logs", NavIconKind.Logs, false, onLogs, Modifier.weight(1f))
+                NavItem("Settings", NavIconKind.Settings, false, onSettings, Modifier.weight(1f))
+            }
         }
     }
 }
@@ -78,63 +106,73 @@ private fun NavItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val color = if (selected) MaterialTheme.colorScheme.secondary
-    else MaterialTheme.colorScheme.onSurfaceVariant
+    val color = if (selected) HydraTeal else MaterialTheme.colorScheme.onSurfaceVariant
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(18.dp))
             .clickable(role = Role.Tab, onClick = onClick)
-            .padding(vertical = 8.dp),
+            .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         NavIcon(kind = kind, color = color)
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(3.dp))
         Text(
             text = label,
             color = color,
             fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        Box(
+            modifier = Modifier
+                .size(4.dp)
+                .clip(CircleShape)
+                .background(if (selected) HydraTeal else Color.Transparent)
         )
     }
 }
 
 @Composable
 private fun NavIcon(kind: NavIconKind, color: Color) {
-    Canvas(modifier = Modifier.size(24.dp)) {
+    Canvas(modifier = Modifier.size(22.dp)) {
         val w = size.width
         val h = size.height
-        val sw = 2.dp.toPx()
+        val sw = 1.8.dp.toPx()
         val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
         when (kind) {
             NavIconKind.Home -> {
                 val path = Path().apply {
-                    moveTo(w * 0.12f, h * 0.48f)
-                    lineTo(w * 0.5f, h * 0.14f)
-                    lineTo(w * 0.88f, h * 0.48f)
-                    moveTo(w * 0.22f, h * 0.42f)
-                    lineTo(w * 0.22f, h * 0.84f)
-                    lineTo(w * 0.78f, h * 0.84f)
-                    lineTo(w * 0.78f, h * 0.42f)
+                    moveTo(w * 0.14f, h * 0.48f)
+                    lineTo(w * 0.5f, h * 0.16f)
+                    lineTo(w * 0.86f, h * 0.48f)
+                    moveTo(w * 0.24f, h * 0.44f)
+                    lineTo(w * 0.24f, h * 0.84f)
+                    lineTo(w * 0.76f, h * 0.84f)
+                    lineTo(w * 0.76f, h * 0.44f)
                 }
                 drawPath(path = path, color = color, style = stroke)
             }
 
             NavIconKind.Configs -> {
-                for (i in 0..2) {
-                    val y = h * (0.25f + 0.25f * i)
-                    drawCircle(color = color, radius = sw * 0.7f, center = Offset(w * 0.14f, y))
-                    drawLine(
-                        color = color,
-                        start = Offset(w * 0.4f, y),
-                        end = Offset(w * 0.9f, y),
-                        strokeWidth = sw,
-                        cap = StrokeCap.Round
-                    )
-                }
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(w * 0.16f, h * 0.18f),
+                    size = Size(w * 0.68f, h * 0.26f),
+                    cornerRadius = CornerRadius(4.dp.toPx()),
+                    style = stroke
+                )
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(w * 0.16f, h * 0.56f),
+                    size = Size(w * 0.68f, h * 0.26f),
+                    cornerRadius = CornerRadius(4.dp.toPx()),
+                    style = stroke
+                )
             }
 
             NavIconKind.Logs -> {
-                drawCircle(color = color, radius = w * 0.4f, style = stroke)
+                drawCircle(color = color, radius = w * 0.38f, style = stroke)
                 drawLine(
                     color = color,
                     start = Offset(w * 0.5f, h * 0.5f),
@@ -152,22 +190,8 @@ private fun NavIcon(kind: NavIconKind, color: Color) {
             }
 
             NavIconKind.Settings -> {
-                drawLine(
-                    color = color,
-                    start = Offset(w * 0.12f, h * 0.3f),
-                    end = Offset(w * 0.88f, h * 0.3f),
-                    strokeWidth = sw,
-                    cap = StrokeCap.Round
-                )
-                drawLine(
-                    color = color,
-                    start = Offset(w * 0.12f, h * 0.7f),
-                    end = Offset(w * 0.88f, h * 0.7f),
-                    strokeWidth = sw,
-                    cap = StrokeCap.Round
-                )
-                drawCircle(color = color, radius = w * 0.11f, center = Offset(w * 0.64f, h * 0.3f), style = stroke)
-                drawCircle(color = color, radius = w * 0.11f, center = Offset(w * 0.36f, h * 0.7f), style = stroke)
+                drawCircle(color = color, radius = w * 0.16f, style = stroke)
+                drawCircle(color = color, radius = w * 0.36f, style = stroke)
             }
         }
     }

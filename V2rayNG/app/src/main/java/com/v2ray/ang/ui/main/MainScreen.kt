@@ -1,32 +1,25 @@
 package com.v2ray.ang.ui.main
 
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
@@ -45,24 +38,19 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.ui.compose.LocalDarkTheme
 import com.v2ray.ang.ui.compose.QRCodeDialog
+import com.v2ray.ang.ui.shortcut.ScScannerActivity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -90,17 +78,16 @@ fun MainScreen(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var selectedTab by rememberSaveable { mutableStateOf(TAB_HOME) }
-    // Splash screen: shown once per app start, then fades out.
     var showSplash by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         if (showSplash) {
-            delay(1600)
+            delay(2100)
             showSplash = false
         }
     }
 
-    // Live speed samples come from the VPN service while this screen is visible.
-    val appContext = LocalContext.current.applicationContext
+    val context = LocalContext.current
+    val appContext = context.applicationContext
     DisposableEffect(Unit) {
         TrafficMonitor.start(appContext)
         onDispose { TrafficMonitor.stop(appContext) }
@@ -109,7 +96,6 @@ fun MainScreen(
         if (!isRunning) TrafficMonitor.reset()
     }
 
-    // "Connecting..." state: from the tap on the power button until the VPN is up (or 12 seconds).
     var connecting by remember { mutableStateOf(false) }
     LaunchedEffect(isRunning) {
         if (isRunning) connecting = false
@@ -121,7 +107,6 @@ fun MainScreen(
         }
     }
 
-    // Time the current connection started (written by the VPN service).
     var connectedSince by remember { mutableStateOf(0L) }
     LaunchedEffect(isRunning) {
         if (isRunning) {
@@ -134,14 +119,11 @@ fun MainScreen(
         }
     }
 
-    // Name of the selected config, shown on the Home tab.
     val selectedName = remember(selectedGuid, groups) {
         selectedGuid?.let { MmkvManager.decodeServerConfig(it)?.remarks }
     }
 
-    // Config links found in the clipboard when the app opens.
     val clipboard = rememberClipboardOffer()
-    // The animated background only shows on the Home tab; it fades in and out when switching tabs.
     val ambientAlpha by animateFloatAsState(
         targetValue = if (selectedTab == TAB_HOME) 1f else 0f,
         animationSpec = tween(500),
@@ -163,6 +145,25 @@ fun MainScreen(
         } else {
             onAction(MainAction.RemoveServer(guid))
         }
+    }
+
+    val togglePower: () -> Unit = {
+        if (!connecting) {
+            if (!isRunning) connecting = true
+            onAction(MainAction.ToggleService)
+        }
+    }
+
+    val importFromClipboard: () -> Unit = {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        val text = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
+        if (!text.isNullOrEmpty()) {
+            onAction(MainAction.ImportBatchConfig(text))
+        }
+    }
+
+    val scanQrCode: () -> Unit = {
+        context.startActivity(Intent(context, ScScannerActivity::class.java))
     }
 
     val pagerState = rememberPagerState(
@@ -201,7 +202,6 @@ fun MainScreen(
             }
     }
 
-    // Back on the Configs tab closes the search first, then returns to Home.
     BackHandler(enabled = selectedTab == TAB_CONFIGS) {
         if (showSearch) {
             searchQuery = ""
@@ -243,11 +243,10 @@ fun MainScreen(
     }
 
     val backgroundColor = MaterialTheme.colorScheme.background
-    // Navy gradient in dark mode, soft mint-to-ice gradient in light mode.
     val backgroundBrush = if (isDarkTheme) {
         Brush.verticalGradient(listOf(backgroundColor, Color(0xFF0A1B36), backgroundColor))
     } else {
-        Brush.verticalGradient(listOf(Color(0xFFE6F6F2), backgroundColor))
+        Brush.verticalGradient(listOf(Color(0xFFEBF7F5), backgroundColor))
     }
 
     ModalNavigationDrawer(
@@ -262,9 +261,10 @@ fun MainScreen(
             )
         }
     ) {
-        Box(modifier = Modifier
-            .fillMaxSize()
-            .background(backgroundBrush)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(backgroundBrush)
         ) {
             if (ambientAlpha > 0.01f) {
                 AmbientBackground(
@@ -337,13 +337,7 @@ fun MainScreen(
                         },
                         onClipboardDismiss = { clipboard.consume() },
                         onMenuClick = { scope.launch { drawerState.open() } },
-                        onTogglePower = {
-                            // Ignore taps while a connection is already being made.
-                            if (!connecting) {
-                                if (!isRunning) connecting = true
-                                onAction(MainAction.ToggleService)
-                            }
-                        },
+                        onTogglePower = togglePower,
                         onTestConnection = { onAction(MainAction.TestCurrentServer) },
                         onSelectServer = { selectedTab = TAB_CONFIGS },
                         modifier = Modifier
@@ -412,7 +406,11 @@ fun MainScreen(
                                     top = 0.dp,
                                     end = 0.dp,
                                     bottom = 8.dp
-                                )
+                                ),
+                                isRunning = isRunning,
+                                onTogglePower = togglePower,
+                                onScanQrCode = scanQrCode,
+                                onImportClipboard = importFromClipboard
                             )
                         }
                     }
@@ -422,48 +420,8 @@ fun MainScreen(
                 visible = showSplash,
                 exit = fadeOut(tween(450))
             ) {
-                SplashOverlay()
+                HydraSplashOverlay()
             }
-        }
-    }
-}
-
-/** Full-screen splash image with a thin loading bar. Blocks touches while it is visible. */
-@Composable
-private fun SplashOverlay() {
-    val progress = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        progress.animateTo(1f, tween(1400, easing = LinearEasing))
-    }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFF040B16))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) {}
-    ) {
-        Image(
-            painter = painterResource(R.drawable.splash_image),
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop
-        )
-        Box(
-            modifier = Modifier
-                .align(BiasAlignment(0f, 0.34f))
-                .width(120.dp)
-                .height(3.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.18f))
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(progress.value)
-                    .background(Color(0xFF7CC4FF))
-            )
         }
     }
 }
