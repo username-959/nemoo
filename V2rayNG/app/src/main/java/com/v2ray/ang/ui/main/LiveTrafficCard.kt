@@ -50,7 +50,7 @@ import kotlin.math.max
 import kotlin.math.sin
 
 private const val TWO_PI = (2.0 * PI).toFloat()
-private val UploadColor = Color(0xFF2EE6C5)
+private val UploadColor = Color(0xFFFF5A36)
 
 /**
  * Glass card that shows the live upload and download speed. Behind the numbers a flowing wave
@@ -106,7 +106,7 @@ fun LiveTrafficCard(
                         .padding(top = 4.dp)
                         .width(1.dp)
                         .height(38.dp)
-                        .background(Color.White.copy(alpha = 0.14f))
+                        .background(colors.outlineVariant)
                 )
                 SpeedColumn(
                     label = "Download",

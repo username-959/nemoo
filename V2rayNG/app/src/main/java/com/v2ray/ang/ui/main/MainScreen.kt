@@ -243,11 +243,11 @@ fun MainScreen(
     }
 
     val backgroundColor = MaterialTheme.colorScheme.background
-    // Navy gradient in dark mode, flat background in light mode.
+    // Navy gradient in dark mode, soft mint-to-ice gradient in light mode.
     val backgroundBrush = if (isDarkTheme) {
         Brush.verticalGradient(listOf(backgroundColor, Color(0xFF0A1B36), backgroundColor))
     } else {
-        Brush.verticalGradient(listOf(backgroundColor, backgroundColor))
+        Brush.verticalGradient(listOf(Color(0xFFE6F6F2), backgroundColor))
     }
 
     ModalNavigationDrawer(
@@ -270,17 +270,6 @@ fun MainScreen(
                 AmbientBackground(
                     isRunning = isRunning,
                     modifier = Modifier.graphicsLayer { alpha = ambientAlpha }
-                )
-            }
-            if (selectedTab == TAB_HOME) {
-                // Earth and light waves at the bottom of the Home tab.
-                Image(
-                    painter = painterResource(R.drawable.home_bg_earth),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth(),
-                    contentScale = ContentScale.FillWidth
                 )
             }
             Scaffold(

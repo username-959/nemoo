@@ -15,11 +15,13 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,6 +31,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -62,11 +67,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.compose.GlassCard
+import com.v2ray.ang.ui.compose.LocalDarkTheme
 
 /**
- * Home tab: app name on top, an optional "config found in clipboard" card, a big glowing power
- * button, the connection status with a running timer, a live speed card with a moving wave, and
- * a server card at the bottom that shows the selected config.
+ * Home tab: logo and app name on top, an optional "config found in clipboard" card, the globe with
+ * the glowing power button on it, the connection status with a running timer, a live speed card
+ * with a moving wave, and a server card at the bottom that shows the selected config.
+ * The globe turns to the selected server's country when connected (see [CountryCoordinates]).
  * Tapping the status text while connected tests the current server.
  */
 @Composable
@@ -104,12 +111,22 @@ fun MainHome(
                     contentDescription = stringResource(R.string.acc_open_menu)
                 )
             }
-            Text(
-                text = stringResource(R.string.app_name),
+            Row(
                 modifier = Modifier.weight(1f),
-                textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 4.sp)
-            )
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.logo_hydra),
+                    contentDescription = null,
+                    modifier = Modifier.size(26.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 3.sp)
+                )
+            }
             Spacer(modifier = Modifier.size(48.dp))
         }
 
@@ -126,111 +143,137 @@ fun MainHome(
             }
         }
 
-        Spacer(modifier = Modifier.weight(1f))
-
-        PowerButton(
-            isRunning = isRunning,
-            connecting = connecting,
-            onClick = onTogglePower,
-            outerSize = if (compact) 200.dp else 230.dp
-        )
-
-        Spacer(modifier = Modifier.height(if (compact) 14.dp else 24.dp))
-
-        // 0 = disconnected, 1 = connecting, 2 = connected
-        val stateCode = when {
-            connecting -> 1
-            isRunning -> 2
-            else -> 0
-        }
-        Crossfade(
-            targetState = stateCode,
-            animationSpec = tween(500),
-            label = "statusTitle"
-        ) { code ->
-            Text(
-                text = when (code) {
-                    1 -> "Connecting..."
-                    2 -> "Connected"
-                    else -> "Disconnected"
-                },
-                style = MaterialTheme.typography.headlineSmall
-            )
-        }
-
-        AnimatedVisibility(visible = isRunning && !connecting) {
-            ConnectionTimer(
-                connectedSince = connectedSince,
-                modifier = Modifier.padding(top = 4.dp)
-            )
-        }
-
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = when {
-                connecting -> "Please wait"
-                isRunning -> statusText
-                else -> "Tap to connect"
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
+        Column(
             modifier = Modifier
-                .padding(horizontal = 32.dp)
-                .then(
-                    if (isRunning && !connecting) Modifier.clickable(onClick = onTestConnection)
-                    else Modifier
-                )
-        )
-
-        Spacer(modifier = Modifier.weight(1f))
-
-        LiveTrafficCard(
-            isRunning = isRunning,
-            modifier = Modifier
+                .weight(1f)
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            height = if (compact) 124.dp else 150.dp
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        GlassCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 12.dp)
-                .animateContentSize(),
-            onClick = onSelectServer
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(
+            val globeSize = if (compact) 250.dp else 300.dp
+            val buttonSize = if (compact) 128.dp else 144.dp
+            val geo = remember(serverName) { CountryCoordinates.fromRemarks(serverName) }
+
+            // The power button sits on the lower edge of the globe.
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .height(globeSize + buttonSize * 0.35f),
+                contentAlignment = Alignment.TopCenter
             ) {
-                GlobeIcon(color = MaterialTheme.colorScheme.onSurface)
-                Spacer(modifier = Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = serverName?.takeIf { it.isNotBlank() } ?: "Select Server",
-                        style = MaterialTheme.typography.bodyLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (!serverName.isNullOrBlank()) {
-                        Text(
-                            text = "Tap to change server",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                Text(
-                    text = "\u203A",
-                    fontSize = 24.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                HydraGlobe(
+                    isRunning = isRunning,
+                    connecting = connecting,
+                    target = geo,
+                    pinLabel = serverName,
+                    modifier = Modifier.size(globeSize)
                 )
+                PowerButton(
+                    isRunning = isRunning,
+                    connecting = connecting,
+                    onClick = onTogglePower,
+                    outerSize = buttonSize,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(if (compact) 8.dp else 12.dp))
+
+            // 0 = disconnected, 1 = connecting, 2 = connected
+            val stateCode = when {
+                connecting -> 1
+                isRunning -> 2
+                else -> 0
+            }
+            Crossfade(
+                targetState = stateCode,
+                animationSpec = tween(500),
+                label = "statusTitle"
+            ) { code ->
+                Text(
+                    text = when (code) {
+                        1 -> "Connecting..."
+                        2 -> "Connected"
+                        else -> "Disconnected"
+                    },
+                    style = MaterialTheme.typography.headlineSmall
+                )
+            }
+
+            AnimatedVisibility(visible = isRunning && !connecting) {
+                ConnectionTimer(
+                    connectedSince = connectedSince,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = when {
+                    connecting -> "Please wait"
+                    isRunning -> statusText
+                    else -> "Tap to connect"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .padding(horizontal = 32.dp)
+                    .then(
+                        if (isRunning && !connecting) Modifier.clickable(onClick = onTestConnection)
+                        else Modifier
+                    )
+            )
+
+            Spacer(modifier = Modifier.height(if (compact) 12.dp else 20.dp))
+
+            LiveTrafficCard(
+                isRunning = isRunning,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                height = if (compact) 124.dp else 150.dp
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 12.dp)
+                    .animateContentSize(),
+                onClick = onSelectServer
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    GlobeIcon(color = MaterialTheme.colorScheme.onSurface)
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = serverName?.takeIf { it.isNotBlank() } ?: "Select Server",
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (!serverName.isNullOrBlank()) {
+                            Text(
+                                text = "Tap to change server",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Text(
+                        text = "\u203A",
+                        fontSize = 24.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
@@ -309,6 +352,12 @@ fun PowerButton(
     val description = stringResource(if (isRunning) R.string.acc_stop else R.string.acc_start)
 
     val innerSize = outerSize * 0.74f
+    val darkTheme = LocalDarkTheme.current
+    val buttonFill = if (darkTheme) {
+        Brush.verticalGradient(listOf(Color(0xFF0F1B30), Color(0xFF060C18)))
+    } else {
+        Brush.verticalGradient(listOf(Color.White, Color(0xFFE8F0FA)))
+    }
 
     Box(
         modifier = modifier.size(outerSize),
@@ -370,12 +419,9 @@ fun PowerButton(
                     scaleX = pressScale
                     scaleY = pressScale
                 }
+                .then(if (darkTheme) Modifier else Modifier.shadow(12.dp, CircleShape, spotColor = ringColor))
                 .clip(CircleShape)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xFF0F1B30), Color(0xFF060C18))
-                    )
-                )
+                .background(buttonFill)
                 .border(3.dp, ringColor, CircleShape)
                 .semantics { contentDescription = description }
                 .clickable(

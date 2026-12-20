@@ -40,6 +40,9 @@ object NotificationManager {
     private const val NOTIFICATION_PENDING_INTENT_CONNECT = 5
     private const val IDLE_NOTIFICATION_ID = 2
 
+    /** Hydra teal, used to tint the small icon and the action row. */
+    private const val HYDRA_NOTIFICATION_COLOR = 0xFF14B8A6.toInt()
+
     /** Notification buttons that switch to the previous / next config. Handled by [WidgetProvider]. */
     const val ACTION_SWITCH_NEXT = "${AppConfig.ANG_PACKAGE}.action.switch.next"
     const val ACTION_SWITCH_PREVIOUS = "${AppConfig.ANG_PACKAGE}.action.switch.previous"
@@ -85,6 +88,10 @@ object NotificationManager {
             MmkvManager.encodeSettings(PREF_CONNECTED_SINCE, System.currentTimeMillis().toString())
         }
 
+        // Start time of this connection, shown by the system as a running timer in the notification header.
+        val connectedSince = MmkvManager.decodeSettingsString(PREF_CONNECTED_SINCE, "0")
+            ?.toLongOrNull()?.takeIf { it > 0L } ?: System.currentTimeMillis()
+
         // Reset last query time to avoid querying stats too soon after showing the notification
         lastQueryTime = System.currentTimeMillis()
 
@@ -120,7 +127,10 @@ object NotificationManager {
             .setContentTitle(currentConfig?.remarks ?: service.getString(R.string.app_name))
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
-            .setShowWhen(false)
+            .setWhen(connectedSince)
+            .setShowWhen(true)
+            .setUsesChronometer(true)
+            .setColor(HYDRA_NOTIFICATION_COLOR)
             .setOnlyAlertOnce(true)
             .setContentIntent(contentPendingIntent)
             .addAction(
@@ -233,6 +243,7 @@ object NotificationManager {
             .setContentText("Disconnected")
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(false)
+            .setColor(HYDRA_NOTIFICATION_COLOR)
             .setShowWhen(false)
             .setOnlyAlertOnce(true)
             .setContentIntent(contentPendingIntent)

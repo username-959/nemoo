@@ -102,7 +102,11 @@ fun AmbientBackground(
                 )
             )
         } else {
-            drawRect(background)
+            drawRect(
+                Brush.verticalGradient(
+                    listOf(lerp(Color(0xFFDDF4EF), Color(0xFFE2E7FB), c), background)
+                )
+            )
         }
 
         val blue = Color(0xFF38B6FF)

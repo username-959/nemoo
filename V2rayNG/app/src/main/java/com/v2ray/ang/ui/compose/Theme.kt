@@ -28,40 +28,40 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 private val LightColor = lightColorScheme(
-    primary = Color(0xFF0B3A66), // Deep Navy
+    primary = Color(0xFF4F63E6), // Hydra Indigo
     onPrimary = Color(0xFFFFFFFF), // White
-    primaryContainer = Color(0xFFD6EBFF), // Pale Ice Blue
-    onPrimaryContainer = Color(0xFF001D36), // Midnight
-    secondary = Color(0xFF1FA2FF), // Electric Blue
+    primaryContainer = Color(0xFFE3E7FD), // Pale Indigo
+    onPrimaryContainer = Color(0xFF0E1B6B), // Deep Indigo
+    secondary = Color(0xFF14B8A6), // Hydra Teal
     onSecondary = Color(0xFFFFFFFF), // White
-    secondaryContainer = Color(0xFFD3EBFF), // Pale Blue
-    onSecondaryContainer = Color(0xFF00263F), // Dark Navy
-    tertiary = Color(0xFF009966), // Green
+    secondaryContainer = Color(0xFFD5F5F0), // Pale Teal
+    onSecondaryContainer = Color(0xFF00382F), // Dark Teal
+    tertiary = Color(0xFF16A34A), // Green
     onTertiary = Color(0xFFFFFFFF), // White
-    tertiaryContainer = Color(0xFFA0F2D0), // Light Green
-    onTertiaryContainer = Color(0xFF00201A), // Dark Teal
+    tertiaryContainer = Color(0xFFD3F4DE), // Light Green
+    onTertiaryContainer = Color(0xFF00210E), // Dark Green
     error = Color(0xFFBA1A1A), // Red
     errorContainer = Color(0xFFFFDAD6), // Light Red
     onError = Color(0xFFFFFFFF), // White
     onErrorContainer = Color(0xFF410002), // Dark Red
-    background = Color(0xFFF5F9FF), // Ice White
-    onBackground = Color(0xFF0B1424), // Near Black Navy
-    surface = Color(0xFFF5F9FF), // Ice White
-    onSurface = Color(0xFF0B1424), // Near Black Navy
-    surfaceVariant = Color(0xFFDCE6F3), // Light Blue Gray
-    onSurfaceVariant = Color(0xFF3F4F66), // Slate
-    outline = Color(0xFF70829C), // Slate Blue
-    outlineVariant = Color(0xFFC3D0E2), // Light Slate
+    background = Color(0xFFF3F7FB), // Ice White
+    onBackground = Color(0xFF111827), // Ink
+    surface = Color(0xFFF3F7FB), // Ice White
+    onSurface = Color(0xFF111827), // Ink
+    surfaceVariant = Color(0xFFE5EAF2), // Light Blue Gray
+    onSurfaceVariant = Color(0xFF5B6475), // Slate
+    outline = Color(0xFF8A94A6), // Gray
+    outlineVariant = Color(0xFFD9E0EB), // Light Gray
     inverseSurface = Color(0xFF14233B), // Navy
     inverseOnSurface = Color(0xFFE8F0FA), // Ice
-    inversePrimary = Color(0xFF7CC4FF), // Ice Blue
+    inversePrimary = Color(0xFFB4BEFF), // Soft Indigo
     scrim = Color(0xFF000000), // Black
-    surfaceTint = Color(0xFF0B3A66), // Deep Navy
+    surfaceTint = Color(0xFF4F63E6), // Hydra Indigo
     surfaceContainerLowest = Color(0xFFFFFFFF), // White
-    surfaceContainerLow = Color(0xFFEFF5FD), // Very Light Blue
-    surfaceContainer = Color(0xFFE8F0FA), // Light Blue
-    surfaceContainerHigh = Color(0xFFE0EAF6), // Light Blue
-    surfaceContainerHighest = Color(0xFFD8E4F2), // Light Blue
+    surfaceContainerLow = Color(0xFFF6F9FD), // Very Light Blue
+    surfaceContainer = Color(0xFFEEF3FA), // Light Blue
+    surfaceContainerHigh = Color(0xFFE8EEF7), // Light Blue
+    surfaceContainerHighest = Color(0xFFE1E8F3), // Light Blue
 )
 
 private val DarkColor = darkColorScheme(
@@ -126,9 +126,9 @@ val backgroundGradientDark = listOf(
     Color(0xFF02050C)
 )
 val backgroundGradientLight = listOf(
-    Color(0xFFFFFFFF),
-    Color(0xFFF5F9FF),
-    Color(0xFFE8F0FA)
+    Color(0xFFE6F6F2),
+    Color(0xFFF3F7FB),
+    Color(0xFFEAF0F8)
 )
 
 // Toast Colors 85%
@@ -141,9 +141,9 @@ val toastIconCircleBg = Color(0x33FFFFFF) // Semi-transparent White
 val toastTextColor = Color.White // White
 
 object ThemeManager {
-    // Defaults: dark theme ("2") and no dynamic system colors, so the navy look is what people see first.
+    // Defaults: light theme ("1") and no dynamic system colors, so the Hydra look is what people see first.
     private val _themeMode = MutableStateFlow(
-        MmkvManager.decodeSettingsString(AppConfig.PREF_UI_MODE_NIGHT, "2") ?: "2"
+        MmkvManager.decodeSettingsString(AppConfig.PREF_UI_MODE_NIGHT, "1") ?: "1"
     )
     val themeMode: StateFlow<String> = _themeMode.asStateFlow()
 
@@ -164,7 +164,7 @@ object ThemeManager {
 
     fun refresh() {
         _themeMode.value =
-            MmkvManager.decodeSettingsString(AppConfig.PREF_UI_MODE_NIGHT, "2") ?: "2"
+            MmkvManager.decodeSettingsString(AppConfig.PREF_UI_MODE_NIGHT, "1") ?: "1"
         _dynamicColorEnabled.value =
             MmkvManager.decodeSettingsBool(AppConfig.PREF_DYNAMIC_COLOR, false)
     }
