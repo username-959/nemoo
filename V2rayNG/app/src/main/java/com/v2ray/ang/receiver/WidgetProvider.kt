@@ -16,28 +16,18 @@ import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.NotificationManager
 
 class WidgetProvider : AppWidgetProvider() {
-    /**
-     * This method is called every time the widget is updated.
-     * It updates the widget background based on the V2Ray service running state.
-     *
-     * @param context The Context in which the receiver is running.
-     * @param appWidgetManager The AppWidgetManager instance.
-     * @param appWidgetIds The appWidgetIds for which an update is needed.
-     */
+
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         super.onUpdate(context, appWidgetManager, appWidgetIds)
         updateWidgetBackground(context, appWidgetManager, appWidgetIds, CoreServiceManager.isRunning())
     }
 
-    /**
-     * Updates the widget background based on whether the V2Ray service is running.
-     *
-     * @param context The Context in which the receiver is running.
-     * @param appWidgetManager The AppWidgetManager instance.
-     * @param appWidgetIds The appWidgetIds for which an update is needed.
-     * @param isRunning Boolean indicating if the V2Ray service is running.
-     */
-    private fun updateWidgetBackground(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray, isRunning: Boolean) {
+    private fun updateWidgetBackground(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray,
+        isRunning: Boolean
+    ) {
         val remoteViews = RemoteViews(context.packageName, R.layout.widget_switch)
         val intent = Intent(context, WidgetProvider::class.java)
         intent.action = AppConfig.BROADCAST_ACTION_WIDGET_CLICK
@@ -48,12 +38,26 @@ class WidgetProvider : AppWidgetProvider() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         remoteViews.setOnClickPendingIntent(R.id.layout_switch, pendingIntent)
+
+        val serverName = MmkvManager.getSelectServer()
+            ?.let { MmkvManager.decodeServerConfig(it)?.remarks }
+            ?.takeIf { it.isNotBlank() }
+            ?: context.getString(R.string.app_name)
+
+        remoteViews.setTextViewText(R.id.tv_widget_server, serverName)
+
         if (isRunning) {
             remoteViews.setInt(R.id.image_switch, "setImageResource", R.drawable.ic_stop_24dp)
-            remoteViews.setInt(R.id.layout_background, "setBackgroundResource", R.drawable.ic_rounded_corner_active)
+            remoteViews.setInt(R.id.layout_background, "setBackgroundResource", R.drawable.bg_widget_btn_active)
+            remoteViews.setInt(R.id.layout_switch, "setBackgroundResource", R.drawable.bg_widget_hydra_active)
+            remoteViews.setTextViewText(R.id.tv_widget_status, context.getString(R.string.hydra_status_connected))
+            remoteViews.setTextColor(R.id.tv_widget_status, 0xFF14B8A6.toInt())
         } else {
             remoteViews.setInt(R.id.image_switch, "setImageResource", R.drawable.ic_play_24dp)
-            remoteViews.setInt(R.id.layout_background, "setBackgroundResource", R.drawable.ic_rounded_corner_inactive)
+            remoteViews.setInt(R.id.layout_background, "setBackgroundResource", R.drawable.bg_widget_btn_inactive)
+            remoteViews.setInt(R.id.layout_switch, "setBackgroundResource", R.drawable.bg_widget_hydra_inactive)
+            remoteViews.setTextViewText(R.id.tv_widget_status, context.getString(R.string.hydra_status_disconnected))
+            remoteViews.setTextColor(R.id.tv_widget_status, 0xFF64748B.toInt())
         }
 
         for (appWidgetId in appWidgetIds) {
@@ -61,13 +65,6 @@ class WidgetProvider : AppWidgetProvider() {
         }
     }
 
-    /**
-     * This method is called when the BroadcastReceiver is receiving an Intent broadcast.
-     * It handles widget click actions and updates the widget background based on the V2Ray service state.
-     *
-     * @param context The Context in which the receiver is running.
-     * @param intent The Intent being received.
-     */
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (AppConfig.BROADCAST_ACTION_WIDGET_CLICK == intent.action) {
@@ -101,12 +98,6 @@ class WidgetProvider : AppWidgetProvider() {
         }
     }
 
-    /**
-     * Selects the next or previous config (wrapping around) for the notification buttons.
-     * While connected the VPN restarts on the new config; otherwise only the selection changes.
-     *
-     * @param step 1 for the next config, -1 for the previous one.
-     */
     private fun switchServer(context: Context, step: Int) {
         val servers = MmkvManager.decodeAllServerList()
         if (servers.size < 2) {

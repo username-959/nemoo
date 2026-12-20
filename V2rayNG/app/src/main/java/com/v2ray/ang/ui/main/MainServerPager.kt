@@ -65,7 +65,6 @@ import com.v2ray.ang.R
 import com.v2ray.ang.dto.LocateTarget
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.SubscriptionUsageInfo
-import com.v2ray.ang.ui.compose.HydraAmber
 import com.v2ray.ang.ui.compose.HydraAmberSoft
 import com.v2ray.ang.ui.compose.HydraBlueSoft
 import com.v2ray.ang.ui.compose.HydraBorderLight
@@ -205,7 +204,6 @@ private fun ConfigsHeaderSection(
             .padding(top = 8.dp, bottom = 6.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Quick Action Tiles: Scan QR Code & Import from Clipboard
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -221,7 +219,7 @@ private fun ConfigsHeaderSection(
             )
             QuickImportTile(
                 iconRes = R.drawable.ic_copy,
-                label = "Import from Clipboard",
+                label = "Import Clipboard",
                 containerColor = if (darkTheme) Color(0xFF2B2212) else HydraAmberSoft,
                 borderColor = if (darkTheme) Color(0xFF4A3B1C) else Color(0xFFF6DFB0),
                 contentColor = if (darkTheme) Color(0xFFFBBF24) else Color(0xFFB45309),
@@ -230,7 +228,6 @@ private fun ConfigsHeaderSection(
             )
         }
 
-        // Active Config Card
         if (selectedRow != null) {
             ActiveConfigCard(
                 row = selectedRow,
@@ -239,7 +236,6 @@ private fun ConfigsHeaderSection(
             )
         }
 
-        // Section Header: Stored Profiles (N Tunnels)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -331,7 +327,6 @@ private fun ActiveConfigCard(
         shape = shape
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Top Teal Accent Strip
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -387,7 +382,7 @@ private fun ActiveConfigCard(
                                 .padding(horizontal = 9.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = if (isRunning) "↓ ${formatSpeed(downBps)}" else "Ready",
+                                text = if (isRunning) "\u2193 ${formatSpeed(downBps)}" else "Ready",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = HydraTeal
@@ -716,14 +711,16 @@ private fun ServerListItem(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(
+                        horizontal = if (doubleColumnDisplay) 10.dp else 14.dp,
+                        vertical = if (doubleColumnDisplay) 10.dp else 12.dp
+                    ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Left badge / status indicator
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(if (doubleColumnDisplay) 28.dp else 34.dp)
+                        .clip(RoundedCornerShape(9.dp))
                         .background(
                             if (isSelected) (if (darkTheme) HydraTeal.copy(alpha = 0.2f) else HydraTealSoft)
                             else colors.surfaceContainer
@@ -733,21 +730,23 @@ private fun ServerListItem(
                     if (row.subscriptionBadge.isNotBlank()) {
                         Text(
                             text = row.subscriptionBadge.take(2).uppercase(),
-                            fontSize = 11.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isSelected) HydraTeal else colors.primary
+                            color = if (isSelected) HydraTeal else colors.primary,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     } else {
                         Box(
                             modifier = Modifier
-                                .size(10.dp)
+                                .size(9.dp)
                                 .clip(CircleShape)
                                 .background(if (isSelected) HydraTeal else tagTextColor.copy(alpha = 0.7f))
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(if (doubleColumnDisplay) 8.dp else 12.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -760,58 +759,59 @@ private fun ServerListItem(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(5.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        // Protocol Tag Pill
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(if (darkTheme) tagTextColor.copy(alpha = 0.22f) else tagBgColor)
-                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
                                 text = protocolLabel,
-                                fontSize = 10.sp,
+                                fontSize = if (doubleColumnDisplay) 9.sp else 10.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (darkTheme) Color.White else tagTextColor,
-                                maxLines = 1
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
 
-                        // Active Badge
                         if (isSelected && isRunning) {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(if (darkTheme) HydraTeal.copy(alpha = 0.22f) else HydraTealSoft)
-                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    .padding(horizontal = 5.dp, vertical = 2.dp)
                             ) {
                                 Text(
-                                    text = "Active",
-                                    fontSize = 10.sp,
+                                    text = if (doubleColumnDisplay) "ON" else "Active",
+                                    fontSize = if (doubleColumnDisplay) 9.sp else 10.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = HydraTeal
+                                    color = HydraTeal,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
 
-                        // Ping
-                        if (testResult.isNotBlank()) {
+                        if (testResult.isNotBlank() && !(doubleColumnDisplay && isSelected && isRunning)) {
                             Text(
                                 text = testResult,
-                                fontSize = 11.sp,
+                                fontSize = if (doubleColumnDisplay) 10.sp else 11.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = if (row.testDelayMillis < 0L) colorPingRed else colorPing,
-                                maxLines = 1
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Clip
                             )
                         }
                     }
                 }
 
-                // Right actions
                 if (isSelected && !doubleColumnDisplay) {
                     Box(
                         modifier = Modifier
@@ -825,12 +825,12 @@ private fun ServerListItem(
                 if (doubleColumnDisplay) {
                     IconButton(
                         onClick = { actions.more(row.guid, row.profile) },
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(28.dp)
                     ) {
                         Icon(
                             painterResource(R.drawable.ic_more_vert_24dp),
                             stringResource(R.string.acc_more),
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(18.dp),
                             tint = colors.onSurfaceVariant
                         )
                     }

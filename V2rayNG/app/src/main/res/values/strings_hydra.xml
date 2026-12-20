@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hydra_nav_home">Home</string>
+    <string name="hydra_nav_configs">Configs</string>
+    <string name="hydra_nav_logs">Logs</string>
+    <string name="hydra_nav_settings">Settings</string>
+
+    <string name="hydra_status_connected">Connected</string>
+    <string name="hydra_status_connecting">Connecting…</string>
+    <string name="hydra_status_disconnected">Disconnected</string>
+    <string name="hydra_tunnel_establishing">Establishing Secure Tunnel…</string>
+    <string name="hydra_tunnel_active">Secure Tunnel Active</string>
+    <string name="hydra_tap_to_connect">Tap power button to connect</string>
+    <string name="hydra_select_server">Select Server</string>
+    <string name="hydra_tap_change_server">Tap to change server</string>
+    <string name="hydra_no_config_selected">No configuration selected</string>
+    <string name="hydra_fastest">⚡ Fastest</string>
+    <string name="hydra_testing">Testing…</string>
+
+    <string name="hydra_import_btn">+ Import</string>
+    <string name="hydra_scan_qr">Scan QR Code</string>
+    <string name="hydra_import_clipboard">Import Clipboard</string>
+    <string name="hydra_active_config">ACTIVE CONFIG</string>
+    <string name="hydra_stored_profiles">Stored Profiles</string>
+    <string name="hydra_tunnels_count">(%1$d Tunnels)</string>
+    <string name="hydra_ready">Ready</string>
+    <string name="hydra_active">Active</string>
+
+    <string name="hydra_sub_auto_header">Subscription Auto-Update</string>
+    <string name="hydra_sub_auto_enable">Auto-update subscriptions</string>
+    <string name="hydra_sub_auto_enable_summary">Automatically refresh all subscriptions in the background on a schedule</string>
+    <string name="hydra_sub_auto_interval">Auto-update interval</string>
+    <string name="hydra_sub_interval_1h">Every 1 Hour</string>
+    <string name="hydra_sub_interval_6h">Every 6 Hours</string>
+    <string name="hydra_sub_interval_12h">Every 12 Hours</string>
+    <string name="hydra_sub_interval_24h">Every 24 Hours</string>
+    <string name="hydra_sub_silent_start">Silent update on app start</string>
+    <string name="hydra_sub_silent_start_summary">Quietly refresh subscriptions in the background whenever the app opens</string>
+
+    <string name="hydra_logs_empty">No logs yet. Tap refresh to load system logs.</string>
+    <string name="hydra_logs_hint">Long-press any entry to copy</string>
+    <string name="hydra_splash_connecting">Connecting to secure network…</string>
+    <string name="hydra_powered_by">Powered by Hydra Secure Protocol</string>
+</resources>

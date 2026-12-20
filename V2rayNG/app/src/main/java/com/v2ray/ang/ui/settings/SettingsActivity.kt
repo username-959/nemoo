@@ -40,6 +40,7 @@ import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.MmkvManager.rememberMmkvBool
 import com.v2ray.ang.handler.MmkvManager.rememberMmkvString
 import com.v2ray.ang.handler.SettingsChangeManager
+import com.v2ray.ang.handler.SubscriptionUpdater
 import com.v2ray.ang.root.RootManager
 import com.v2ray.ang.ui.base.BaseComponentActivity
 import com.v2ray.ang.ui.compose.AppTopBar
@@ -106,6 +107,7 @@ fun SettingsScreen(
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val systemVpnSettingsAvailable by viewModel.systemVpnSettingsAvailable.collectAsStateWithLifecycle()
     var uiSettingsExpanded by rememberSaveable { mutableStateOf(true) }
+    var subAutoSettingsExpanded by rememberSaveable { mutableStateOf(true) }
     var vpnSettingsExpanded by rememberSaveable { mutableStateOf(true) }
     var coreSettingsExpanded by rememberSaveable { mutableStateOf(true) }
     var muxSettingsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -165,6 +167,9 @@ fun SettingsScreen(
     }
     var uiModeNight by rememberMmkvString(AppConfig.PREF_UI_MODE_NIGHT, "0")
     var dynamicColor by rememberMmkvBool(AppConfig.PREF_DYNAMIC_COLOR, true)
+    var autoUpdateSubEnabled by rememberMmkvBool(AppConfig.PREF_AUTO_UPDATE_SUB_ENABLED, false)
+    var autoUpdateSubInterval by rememberMmkvString(AppConfig.PREF_AUTO_UPDATE_SUB_INTERVAL, "360")
+    var silentUpdateOnStart by rememberMmkvBool(AppConfig.PREF_SILENT_UPDATE_ON_START, true)
 
     var ipv6Enabled by rememberMmkvBool(AppConfig.PREF_IPV6_ENABLED, false)
     var preferIpv6 by rememberMmkvBool(AppConfig.PREF_PREFER_IPV6, false)
@@ -300,6 +305,48 @@ fun SettingsScreen(
                         uiModeNight = it
                         ThemeManager.setThemeMode(it)
                     }
+                )
+            }
+
+            CollapsiblePreferenceGroupHeader(
+                title = stringResource(R.string.hydra_sub_auto_header),
+                expanded = subAutoSettingsExpanded,
+                onExpandedChange = { subAutoSettingsExpanded = it }
+            )
+            if (subAutoSettingsExpanded) {
+                SettingsSwitchItem(
+                    title = stringResource(R.string.hydra_sub_auto_enable),
+                    summary = stringResource(R.string.hydra_sub_auto_enable_summary),
+                    checked = autoUpdateSubEnabled,
+                    onCheckedChange = { enabled ->
+                        autoUpdateSubEnabled = enabled
+                        val mins = autoUpdateSubInterval.toLongOrNull() ?: 360L
+                        SubscriptionUpdater.applyGlobalAutoUpdate(
+                            enabled = enabled,
+                            intervalMinutes = mins
+                        )
+                    }
+                )
+                SettingsListItem(
+                    title = stringResource(R.string.hydra_sub_auto_interval),
+                    entries = listOf(stringResource(R.string.hydra_sub_interval_1h), stringResource(R.string.hydra_sub_interval_6h), stringResource(R.string.hydra_sub_interval_12h), stringResource(R.string.hydra_sub_interval_24h)),
+                    values = listOf("60", "360", "720", "1440"),
+                    selectedValue = autoUpdateSubInterval,
+                    enabled = autoUpdateSubEnabled,
+                    onSelected = { interval ->
+                        autoUpdateSubInterval = interval
+                        val mins = interval.toLongOrNull() ?: 360L
+                        SubscriptionUpdater.applyGlobalAutoUpdate(
+                            enabled = autoUpdateSubEnabled,
+                            intervalMinutes = mins
+                        )
+                    }
+                )
+                SettingsSwitchItem(
+                    title = stringResource(R.string.hydra_sub_silent_start),
+                    summary = stringResource(R.string.hydra_sub_silent_start_summary),
+                    checked = silentUpdateOnStart,
+                    onCheckedChange = { silentUpdateOnStart = it }
                 )
             }
 
@@ -721,3 +768,4 @@ fun SettingsScreen(
         }
     }
 }
+

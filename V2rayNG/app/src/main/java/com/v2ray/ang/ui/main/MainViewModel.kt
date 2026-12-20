@@ -18,6 +18,7 @@ import com.v2ray.ang.extension.delay
 import com.v2ray.ang.extension.isComplexType
 import com.v2ray.ang.extension.matchesPattern
 import com.v2ray.ang.extension.moveItem
+import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SubscriptionInfoParser
 import com.v2ray.ang.ui.base.BaseViewModel
 import com.v2ray.ang.util.LogUtil
@@ -109,6 +110,8 @@ class MainViewModel(
 
     private val testRequests = MainTestRequests()
     private var bulkTestJob: Job? = null
+    @Volatile
+    private var selectFastestAfterTest: Boolean = false
 
     private val initialPageReady = CompletableDeferred<Unit>()
 
@@ -327,6 +330,9 @@ class MainViewModel(
                 delay(32)
                 dataSource.initAssets()
                 dataSource.syncSubscriptions()
+                if (MmkvManager.decodeSettingsBool(AppConfig.PREF_SILENT_UPDATE_ON_START, true)) {
+                    silentUpdateSubscriptionsOnStart()
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -815,7 +821,41 @@ class MainViewModel(
     }
 
     // ---------- Testing ----------
+    private suspend fun silentUpdateSubscriptionsOnStart() {
+        try {
+            val result = withContext(ioDispatcher) {
+                dataSource.updateConfigViaSubAll()
+            }
+            if (result.configCount > 0) {
+                setupGroupTab(forceRefresh = true)
+                refreshSelectedGuid()
+            }
+            LogUtil.i(
+                AppConfig.TAG,
+                "Silent startup subscription update finished: configs=${result.configCount}, success=${result.successCount}"
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            LogUtil.w(AppConfig.TAG, "Silent startup subscription update skipped: ${error.message}")
+        }
+    }
+
+    /**
+     * Tests all servers in the current group with real ping and automatically selects the fastest reachable one.
+     */
+    fun selectFastestServer() {
+        val servers = currentServers()
+        if (servers.isEmpty()) {
+            toast("No servers available")
+            return
+        }
+        selectFastestAfterTest = true
+        testAllRealPing(onlyTcp = false)
+    }
+
     fun cancelAllPing() {
+        selectFastestAfterTest = false
         bulkTestJob?.cancel()
         bulkTestJob = null
         testRequests.cancelBulk()
@@ -899,9 +939,25 @@ class MainViewModel(
 
     private fun onTestsFinished(requestId: String) {
         if (testRequests.completeBulk(requestId) == null) return
+        val pickFastest = selectFastestAfterTest
+        selectFastestAfterTest = false
         resetTestStatus()
         viewModelScope.launch(ioDispatcher) {
             cacheMutex.withLock { groupDataCache.clear() }
+            val currentGroupId = uiState.value.selectedGroupId
+            if (pickFastest) {
+                val refreshed = loadGroup(currentGroupId, forceRefresh = true)
+                updateGroupUi(currentGroupId, refreshed)
+                val fastest = refreshed
+                    .filter { it.testDelayMillis > 0L }
+                    .minByOrNull { it.testDelayMillis }
+                if (fastest != null) {
+                    updateSelectedGuid(fastest.guid)
+                    toast("Fastest: ${fastest.profile.remarks} (${fastest.testDelayMillis} ms)")
+                } else {
+                    toast("No reachable servers found")
+                }
+            }
             reloadAllGroups(_uiState.value.groups.map { it.id })
         }
     }
@@ -966,3 +1022,4 @@ class MainViewModel(
         const val TEST_RESULT_FLUSH_INTERVAL_MS = 500L
     }
 }
+

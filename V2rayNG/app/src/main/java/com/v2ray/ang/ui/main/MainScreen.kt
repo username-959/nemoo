@@ -340,6 +340,8 @@ fun MainScreen(
                         onTogglePower = togglePower,
                         onTestConnection = { onAction(MainAction.TestCurrentServer) },
                         onSelectServer = { selectedTab = TAB_CONFIGS },
+                        isTesting = uiState.isTesting,
+                        onSelectFastest = { mainViewModel.selectFastestServer() },
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding)

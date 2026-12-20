@@ -51,6 +51,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -88,6 +89,8 @@ fun MainHome(
     onTogglePower: () -> Unit,
     onTestConnection: () -> Unit,
     onSelectServer: () -> Unit,
+    isTesting: Boolean = false,
+    onSelectFastest: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val compact = LocalConfiguration.current.screenHeightDp < 760
@@ -165,14 +168,16 @@ fun MainHome(
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            val globeSize = if (compact) 235.dp else 280.dp
-            val buttonSize = if (compact) 118.dp else 134.dp
+            val globeSize = if (compact) 250.dp else 296.dp
+            val buttonSize = if (compact) 118.dp else 132.dp
             val geo = remember(serverName) { CountryCoordinates.fromRemarks(serverName) }
+            val horizonColor = colors.background
 
+            // 3D Globe + Curved Horizon Arch + Dual-Tone Power Button
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(globeSize + buttonSize * 0.30f),
+                    .height(globeSize + buttonSize * 0.24f),
                 contentAlignment = Alignment.TopCenter
             ) {
                 HydraGlobe(
@@ -182,6 +187,29 @@ fun MainHome(
                     pinLabel = serverName,
                     modifier = Modifier.size(globeSize)
                 )
+
+                // Soft curved horizon arch overlapping the bottom edge of the globe
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(buttonSize * 0.72f)
+                        .align(Alignment.BottomCenter)
+                ) {
+                    val archPath = Path().apply {
+                        moveTo(0f, size.height * 0.55f)
+                        quadraticTo(
+                            size.width / 2f,
+                            -size.height * 0.35f,
+                            size.width,
+                            size.height * 0.55f
+                        )
+                        lineTo(size.width, size.height)
+                        lineTo(0f, size.height)
+                        close()
+                    }
+                    drawPath(path = archPath, color = horizonColor)
+                }
+
                 PowerButton(
                     isRunning = isRunning,
                     connecting = connecting,
@@ -191,7 +219,7 @@ fun MainHome(
                 )
             }
 
-            Spacer(modifier = Modifier.height(if (compact) 6.dp else 10.dp))
+            Spacer(modifier = Modifier.height(if (compact) 4.dp else 8.dp))
 
             // Status Title + Green Dot
             val stateCode = when {
@@ -240,7 +268,7 @@ fun MainHome(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Pill Status Badge ("Secure Tunnel Active • Tap to test")
+            // Pill Status Badge
             val pillBg = when {
                 isRunning && !darkTheme -> HydraTealSoft
                 isRunning && darkTheme -> HydraTeal.copy(alpha = 0.16f)
@@ -348,6 +376,27 @@ fun MainHome(
                     }
                     Box(
                         modifier = Modifier
+                            .padding(end = 8.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                if (isTesting) HydraOrange.copy(alpha = 0.16f)
+                                else if (darkTheme) HydraTeal.copy(alpha = 0.18f)
+                                else HydraTealSoft
+                            )
+                            .clickable(enabled = !isTesting, onClick = onSelectFastest)
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (isTesting) "Testing..." else "⚡ Fastest",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isTesting) HydraOrange else HydraTeal,
+                            maxLines = 1
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
                             .size(28.dp)
                             .clip(CircleShape)
                             .border(1.dp, colors.outlineVariant, CircleShape),
@@ -371,7 +420,7 @@ fun PowerButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     connecting: Boolean = false,
-    outerSize: Dp = 134.dp
+    outerSize: Dp = 132.dp
 ) {
     val accent = HydraTeal
     val idle = MaterialTheme.colorScheme.outline
@@ -440,11 +489,18 @@ fun PowerButton(
         Brush.verticalGradient(listOf(Color.White, Color(0xFFF3F8FA)))
     }
 
+    val ringBrush = if (isRunning) {
+        Brush.sweepGradient(
+            listOf(HydraTeal, HydraOrange, HydraOrange, HydraTeal, HydraTeal)
+        )
+    } else {
+        Brush.linearGradient(listOf(ringColor, ringColor))
+    }
+
     Box(
         modifier = modifier.size(outerSize),
         contentAlignment = Alignment.Center
     ) {
-        // Dual-tone soft glow behind button (teal + subtle coral aura when connected)
         Box(
             modifier = Modifier
                 .matchParentSize()
@@ -458,7 +514,7 @@ fun PowerButton(
                         colors = if (isRunning) {
                             listOf(
                                 accent.copy(alpha = glowAlpha),
-                                HydraOrange.copy(alpha = glowAlpha * 0.35f),
+                                HydraOrange.copy(alpha = glowAlpha * 0.40f),
                                 Color.Transparent
                             )
                         } else {
@@ -498,7 +554,6 @@ fun PowerButton(
             }
         }
 
-        // Main circular button with Power Glyph + ON/OFF label
         Box(
             modifier = Modifier
                 .size(innerSize)
@@ -512,7 +567,7 @@ fun PowerButton(
                 )
                 .clip(CircleShape)
                 .background(buttonFill)
-                .border(3.dp, ringColor, CircleShape)
+                .border(4.dp, ringBrush, CircleShape)
                 .semantics { contentDescription = description }
                 .clickable(
                     interactionSource = interactionSource,
@@ -532,7 +587,7 @@ fun PowerButton(
                 PowerGlyph(
                     color = ringColor,
                     modifier = Modifier
-                        .size(innerSize * 0.34f)
+                        .size(innerSize * 0.33f)
                         .graphicsLayer {
                             alpha = if (connecting) 0.55f + 0.45f * ((pulseScale - 1f) / 0.07f) else 1f
                         }

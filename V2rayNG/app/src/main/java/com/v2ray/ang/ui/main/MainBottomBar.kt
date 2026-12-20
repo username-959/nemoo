@@ -34,7 +34,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import com.v2ray.ang.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -89,10 +91,10 @@ fun MainNavBar(
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                NavItem("Home", NavIconKind.Home, selectedTab == 0, onHome, Modifier.weight(1f))
-                NavItem("Configs", NavIconKind.Configs, selectedTab == 1, onConfigs, Modifier.weight(1f))
-                NavItem("Logs", NavIconKind.Logs, false, onLogs, Modifier.weight(1f))
-                NavItem("Settings", NavIconKind.Settings, false, onSettings, Modifier.weight(1f))
+                NavItem(stringResource(R.string.hydra_nav_home), NavIconKind.Home, selectedTab == 0, onHome, Modifier.weight(1f))
+                NavItem(stringResource(R.string.hydra_nav_configs), NavIconKind.Configs, selectedTab == 1, onConfigs, Modifier.weight(1f))
+                NavItem(stringResource(R.string.hydra_nav_logs), NavIconKind.Logs, false, onLogs, Modifier.weight(1f))
+                NavItem(stringResource(R.string.hydra_nav_settings), NavIconKind.Settings, false, onSettings, Modifier.weight(1f))
             }
         }
     }

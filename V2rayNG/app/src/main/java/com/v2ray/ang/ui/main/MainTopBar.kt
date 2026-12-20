@@ -1,6 +1,7 @@
 package com.v2ray.ang.ui.main
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,7 +37,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.compose.AppTopBar
+import com.v2ray.ang.ui.compose.HydraBorderLight
 import com.v2ray.ang.ui.compose.HydraOrange
+import com.v2ray.ang.ui.compose.LocalDarkTheme
 import com.v2ray.ang.ui.compose.verticalScrollbar
 
 @Composable
@@ -56,10 +60,13 @@ fun MainTopBar(
     val moreMenuScrollState = rememberScrollState()
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarHeight = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val maxMenuHeight = LocalConfiguration.current.screenHeightDp.dp - statusBarHeight - navBarHeight - 20.dp
+    val maxMenuHeight = LocalConfiguration.current.screenHeightDp.dp - statusBarHeight - navBarHeight - 24.dp
+    val darkTheme = LocalDarkTheme.current
+    val menuShape = RoundedCornerShape(18.dp)
+    val menuBorder = if (darkTheme) MaterialTheme.colorScheme.outlineVariant else HydraBorderLight
 
     AppTopBar(
-        title = "Configurations",
+        title = "Configs",
         onBackClick = {},
         isLoading = isLoading,
         isSearchActive = showSearch,
@@ -100,23 +107,27 @@ fun MainTopBar(
                         .clip(RoundedCornerShape(50))
                         .background(HydraOrange)
                         .clickable { showImportMenu = true }
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                        .padding(horizontal = 13.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "+ Import",
                         color = Color.White,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
                     )
                 }
                 DropdownMenu(
                     expanded = showImportMenu,
                     onDismissRequest = { showImportMenu = false },
                     scrollState = importMenuScrollState,
+                    shape = menuShape,
                     containerColor = MaterialTheme.colorScheme.surface,
                     modifier = Modifier
+                        .widthIn(min = 235.dp)
                         .heightIn(max = maxMenuHeight)
+                        .border(1.dp, menuBorder, menuShape)
                         .verticalScrollbar(importMenuScrollState)
                 ) {
                     ImportMenuContent(
@@ -138,9 +149,12 @@ fun MainTopBar(
                     expanded = showMenu,
                     onDismissRequest = { showMenu = false },
                     scrollState = moreMenuScrollState,
+                    shape = menuShape,
                     containerColor = MaterialTheme.colorScheme.surface,
                     modifier = Modifier
+                        .widthIn(min = 240.dp)
                         .heightIn(max = maxMenuHeight)
+                        .border(1.dp, menuBorder, menuShape)
                         .verticalScrollbar(moreMenuScrollState)
                 ) {
                     MoreMenuContent { action ->

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hydra_nav_home">خانه</string>
+    <string name="hydra_nav_configs">کانفیگ‌ها</string>
+    <string name="hydra_nav_logs">لاگ‌ها</string>
+    <string name="hydra_nav_settings">تنظیمات</string>
+
+    <string name="hydra_status_connected">متصل شد</string>
+    <string name="hydra_status_connecting">در حال اتصال…</string>
+    <string name="hydra_status_disconnected">قطع شده</string>
+    <string name="hydra_tunnel_establishing">در حال برقراری تانل امن…</string>
+    <string name="hydra_tunnel_active">تانل امن فعال است</string>
+    <string name="hydra_tap_to_connect">برای اتصال دکمه پاور را لمس کنید</string>
+    <string name="hydra_select_server">انتخاب سرور</string>
+    <string name="hydra_tap_change_server">برای تغییر سرور لمس کنید</string>
+    <string name="hydra_no_config_selected">هیچ کانفیگی انتخاب نشده است</string>
+    <string name="hydra_fastest">⚡ سریع‌ترین</string>
+    <string name="hydra_testing">در حال تست…</string>
+
+    <string name="hydra_import_btn">+ افزودن</string>
+    <string name="hydra_scan_qr">اسکن QR کد</string>
+    <string name="hydra_import_clipboard">از کلیپ‌بورد</string>
+    <string name="hydra_active_config">کانفیگ فعال</string>
+    <string name="hydra_stored_profiles">پروفایل‌های ذخیره شده</string>
+    <string name="hydra_tunnels_count">(%1$d سرور)</string>
+    <string name="hydra_ready">آماده</string>
+    <string name="hydra_active">فعال</string>
+
+    <string name="hydra_sub_auto_header">آپدیت خودکار اشتراک‌ها</string>
+    <string name="hydra_sub_auto_enable">آپدیت خودکار ساب‌ها</string>
+    <string name="hydra_sub_auto_enable_summary">به‌روزرسانی خودکار تمام اشتراک‌ها در پس‌زمینه بر اساس زمان‌بندی</string>
+    <string name="hydra_sub_auto_interval">بازه زمانی آپدیت</string>
+    <string name="hydra_sub_interval_1h">هر ۱ ساعت</string>
+    <string name="hydra_sub_interval_6h">هر ۶ ساعت</string>
+    <string name="hydra_sub_interval_12h">هر ۱۲ ساعت</string>
+    <string name="hydra_sub_interval_24h">هر ۲۴ ساعت</string>
+    <string name="hydra_sub_silent_start">آپدیت بی‌صدا هنگام اجرا</string>
+    <string name="hydra_sub_silent_start_summary">به‌روزرسانی بی‌صدا و خودکار اشتراک‌ها به محض باز شدن اپلیکیشن</string>
+
+    <string name="hydra_logs_empty">لاگی وجود ندارد. برای بارگذاری، دکمه تازه‌سازی را بزنید.</string>
+    <string name="hydra_logs_hint">برای کپی کردن، روی هر مورد نگه دارید</string>
+    <string name="hydra_splash_connecting">در حال اتصال به شبکه امن…</string>
+    <string name="hydra_powered_by">قدرت‌گرفته از پروتکل امن Hydra</string>
+</resources>

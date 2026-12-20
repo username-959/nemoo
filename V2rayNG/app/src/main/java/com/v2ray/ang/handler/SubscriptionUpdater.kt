@@ -82,6 +82,34 @@ object SubscriptionUpdater {
      * Update the last updated timestamp and reschedule the task.
      * This is used to reset the periodic timer and prevent rapid rescheduling loops.
      */
+    /**
+     * Applies global auto-update state and interval (in minutes) to all subscriptions with a URL.
+     */
+    fun applyGlobalAutoUpdate(
+        context: Context = AngApplication.application,
+        enabled: Boolean,
+        intervalMinutes: Long
+    ) {
+        val safeInterval = maxOf(AppConfig.SUBSCRIPTION_MIN_INTERVAL_MINUTES, intervalMinutes)
+        MmkvManager.decodeSubscriptions()
+            .filter { it.subscription.url.isNotEmpty() }
+            .forEach { cache ->
+                val item = cache.subscription
+                item.autoUpdate = enabled
+                item.updateInterval = safeInterval
+                MmkvManager.encodeSubscription(cache.guid, item)
+                if (enabled) {
+                    syncOne(context, cache.guid)
+                } else {
+                    cancelOne(context, cache.guid)
+                }
+            }
+        LogUtil.i(
+            AppConfig.TAG,
+            "SubscriptionUpdater: global autoUpdate=$enabled interval=${safeInterval}min applied"
+        )
+    }
+
     fun updateLastUpdatedAndReschedule(context: Context = AngApplication.application, subId: String) {
         val subItem = MmkvManager.decodeSubscription(subId) ?: return
         subItem.lastUpdated = System.currentTimeMillis()
